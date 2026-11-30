@@ -444,7 +444,7 @@ private fun JoystickResponsePad(
                         onDragCancel = { knobOffset = Offset.Zero },
                         onDrag = { change, amount ->
                             change.consume()
-                            val radius = size.minDimension * 0.34f
+                            val radius = 58f
                             knobOffset = Offset(
                                 (knobOffset.x + amount.x).coerceIn(-radius, radius),
                                 (knobOffset.y + amount.y).coerceIn(-radius, radius)
