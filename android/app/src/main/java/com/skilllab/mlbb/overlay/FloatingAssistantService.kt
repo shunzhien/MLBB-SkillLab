@@ -35,7 +35,6 @@ class FloatingAssistantService : Service() {
     private var panel: LinearLayout? = null
     private var trigger: TextView? = null
     private var triggerRoot: LinearLayout? = null
-    private var triggerMenu: LinearLayout? = null
     private var triggerParams: WindowManager.LayoutParams? = null
     private var triggerVisible = true
     private var triggerSizeDp = 58
@@ -162,8 +161,8 @@ class FloatingAssistantService : Service() {
         }
         actionPanel.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
         actionPanel.addView(makeText("Practice tools are ready. Game controls are never automated.", 10f, 0xFFB7C3DC.toInt()))
-        actionPanel.addView(makeText("FANNY SMART TRIGGER", 11f, 0xFF38BDF8.toInt(), true))
-        actionPanel.addView(makeText("Floating cue only: tap F2, feel the haptic cue, then tap Skill 2 manually. It does not inject touches into MLBB.", 10f, 0xFFB7C3DC.toInt()))
+        actionPanel.addView(makeText("FANNY ASSISTIVE CONTROL", 11f, 0xFF38BDF8.toInt(), true))
+        actionPanel.addView(makeText("F2 is touch-through while locked, so MLBB receives your normal Skill 2 drag. Use this SL menu to reposition or resize the F2 marker.", 10f, 0xFFB7C3DC.toInt()))
         actionPanel.addView(makeAction(if (triggerVisible) "HIDE F2 TRIGGER" else "SHOW F2 TRIGGER", ::toggleFannyTrigger))
         actionPanel.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
         actionPanel.addView(makeAction("F2 SIZE  +", { resizeFannyTrigger(4) }))
@@ -243,7 +242,7 @@ class FloatingAssistantService : Service() {
         val size = dp(triggerSizeDp)
         val button = TextView(this).apply {
             text = "F2"
-            textSize = 16f
+            textSize = (triggerSizeDp / 3.6f).coerceIn(12f, 23f)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -255,30 +254,18 @@ class FloatingAssistantService : Service() {
                 setStroke(dp(2), 0xFFDBEAFE.toInt())
             }
             elevation = dp(8).toFloat()
-            contentDescription = "Fanny AssistiveTouch. Tap to open menu. Choose Move Button to reposition."
+            contentDescription = "F2 touch-through marker. Game touches pass through while position is locked."
         }
-        val menu = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            setPadding(dp(8), dp(6), dp(8), dp(8))
-            background = roundedBackground(0xF210182D.toInt(), 16, 0xFF53658F.toInt())
-        }
-        menu.addView(makeText("FANNY ASSIST", 10f, 0xFF38BDF8.toInt(), true))
-        menu.addView(makeAction("HAPTIC CUE", ::fireTriggerCue))
-        menu.addView(makeAction("MOVE BUTTON", ::armTriggerMove))
-        menu.addView(makeAction("CLOSE MENU", ::closeTriggerMenu))
-
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
             addView(button, LinearLayout.LayoutParams(size, size))
-            addView(menu, LinearLayout.LayoutParams(dp(154), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         val p = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            size, size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -291,7 +278,8 @@ class FloatingAssistantService : Service() {
         var startX = 0
         var startY = 0
         var moved = false
-        button.setOnTouchListener { view, event ->
+        button.setOnTouchListener { _, event ->
+            if (!moveMode) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -302,74 +290,60 @@ class FloatingAssistantService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (moveMode) {
-                        val dx = event.rawX - downX
-                        val dy = event.rawY - downY
-                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
-                        if (moved) {
-                            val metrics = resources.displayMetrics
-                            val maxX = (metrics.widthPixels - container.width).coerceAtLeast(0)
-                            val maxY = (metrics.heightPixels - container.height).coerceAtLeast(0)
-                            p.x = (startX + dx.toInt()).coerceIn(0, maxX)
-                            p.y = (startY + dy.toInt()).coerceIn(0, maxY)
-                            try { windowManager?.updateViewLayout(container, p) } catch (_: Exception) { }
-                        }
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                    if (moved) {
+                        val metrics = resources.displayMetrics
+                        val maxX = (metrics.widthPixels - p.width).coerceAtLeast(0)
+                        val maxY = (metrics.heightPixels - p.height).coerceAtLeast(0)
+                        p.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                        p.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                        try { windowManager?.updateViewLayout(container, p) } catch (_: Exception) { }
                     }
                     true
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (moveMode) {
-                        if (moved) {
-                            triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
-                            moveMode = false
-                            button.text = "F2"
-                            button.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                    } else {
-                        toggleTriggerMenu()
-                    }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                    setTriggerMoveMode(false)
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> true
                 else -> true
             }
         }
         trigger = button
         triggerRoot = container
-        triggerMenu = menu
         triggerParams = p
         try {
             windowManager?.addView(container, p)
         } catch (_: Exception) {
             trigger = null
             triggerRoot = null
-            triggerMenu = null
             triggerParams = null
         }
     }
 
-    private fun toggleTriggerMenu() {
-        val menu = triggerMenu ?: return
-        menu.visibility = if (menu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        triggerRoot?.let { try { windowManager?.updateViewLayout(it, triggerParams) } catch (_: Exception) { } }
+    private fun setTriggerMoveMode(enabled: Boolean) {
+        moveMode = enabled
+        val view = trigger ?: return
+        val p = triggerParams ?: return
+        p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        if (!enabled) p.flags = p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        view.text = if (enabled) "↕" else "F2"
+        view.contentDescription = if (enabled) {
+            "Move F2 marker. Drag once to reposition; it locks after release."
+        } else {
+            "F2 touch-through marker. Game touches pass through while position is locked."
+        }
+        try { triggerRoot?.let { windowManager?.updateViewLayout(it, p) } } catch (_: Exception) { }
+        refreshPanel()
     }
 
-    private fun closeTriggerMenu() {
-        triggerMenu?.visibility = View.GONE
-        triggerRoot?.let { try { windowManager?.updateViewLayout(it, triggerParams) } catch (_: Exception) { } }
-    }
-
-    private fun fireTriggerCue() {
-        trigger?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        trigger?.text = "✓"
-        mainHandler.postDelayed({ trigger?.text = if (moveMode) "↕" else "F2" }, 220L)
-        closeTriggerMenu()
-    }
-
-    private fun armTriggerMove() {
-        moveMode = true
-        trigger?.text = "↕"
-        closeTriggerMenu()
+    private fun toggleTriggerMoveMode() {
+        if (trigger == null) return
+        setTriggerMoveMode(!moveMode)
+        if (moveMode) collapse()
     }
 
     private fun removeFannyTrigger() {
@@ -378,7 +352,6 @@ class FloatingAssistantService : Service() {
         }
         trigger = null
         triggerRoot = null
-        triggerMenu = null
         triggerParams = null
         moveMode = false
     }
