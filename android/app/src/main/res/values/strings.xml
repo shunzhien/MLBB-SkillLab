@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="f2_gesture_service_description">Allows SkillLab to replay only the drag or tap you manually perform on the F2 control into the active game. SkillLab does not read screen content or choose actions.</string>
+</resources>
