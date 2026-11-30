@@ -388,7 +388,7 @@ class FloatingAssistantService : Service() {
             10f, 0xFFB7C3DC.toInt()
         ))
         current.addView(makeText(
-            "F2 • \${if (triggerVisible) "VISIBLE" else "HIDDEN"} • \${triggerSizeDp}dp • \${if (moveMode) "MOVE MODE" else "LOCKED / TOUCH-THROUGH"}",
+            "F2 • ${if (triggerVisible) "VISIBLE" else "HIDDEN"} • ${triggerSizeDp}dp • ${if (moveMode) "MOVE MODE" else "LOCKED / TOUCH-THROUGH"}",
             10f, 0xFF38BDF8.toInt(), true
         ))
         current.addView(makeAction(if (moveMode) "LOCK F2 POSITION" else "MOVE F2 POSITION", ::toggleTriggerMoveMode))
