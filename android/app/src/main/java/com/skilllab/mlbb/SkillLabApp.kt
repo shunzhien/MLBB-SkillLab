@@ -1,19 +1,29 @@
 package com.skilllab.mlbb
 
+import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 private val Night = Color(0xFF080B16)
 private val Panel = Color(0xFF12182A)
@@ -22,13 +32,14 @@ private val Blue = Color(0xFF38BDF8)
 private val Violet = Color(0xFF9B7BFF)
 private val Muted = Color(0xFF9AA8C4)
 private val White = Color(0xFFF4F7FF)
+private val Green = Color(0xFF55E6A5)
 
-private data class Hero(val name: String, val specialty: String, val mark: String)
+private data class Hero(val name: String, val specialty: String, val mark: String, val drills: List<String>)
 private val heroList = listOf(
-    Hero("Fanny", "Cable accuracy • energy control", "✦"),
-    Hero("Ling", "Wall movement • ultimate timing", "◈"),
-    Hero("Lancelot", "Dash path • skill timing", "⚔"),
-    Hero("Hayabusa", "Shadow control • target selection", "影")
+    Hero("Fanny", "Cable accuracy • energy control", "✦", listOf("Straight cable path", "Diagonal cable path", "Double cable rhythm", "Energy management")),
+    Hero("Ling", "Wall movement • ultimate timing", "◈", listOf("Wall-to-wall route", "Ultimate timing", "Sword pickup route", "Fast rotation")),
+    Hero("Lancelot", "Dash path • skill timing", "⚔", listOf("Dash direction control", "Puncture reset rhythm", "Skill 2 timing", "Combo sequence")),
+    Hero("Hayabusa", "Shadow control • target selection", "影", listOf("Shadow placement", "Shadow switching", "Ultimate target selection", "Combo sequence"))
 )
 
 @Composable
@@ -38,116 +49,363 @@ fun SkillLabApp(
     onStartCapture: () -> Unit,
     onStopCapture: () -> Unit
 ) {
-    var selectedHero by remember { mutableStateOf("Fanny") }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("skilllab_stats", Context.MODE_PRIVATE) }
+    var selectedHero by rememberSaveable { mutableStateOf(prefs.getString("hero", "Fanny") ?: "Fanny") }
+    var page by rememberSaveable { mutableStateOf("home") }
+    var swipeCount by rememberSaveable { mutableIntStateOf(prefs.getInt("swipes", 0)) }
+    var tapCount by rememberSaveable { mutableIntStateOf(prefs.getInt("taps", 0)) }
+    var drillReps by rememberSaveable { mutableIntStateOf(prefs.getInt("drills", 0)) }
+    var totalDistance by rememberSaveable { mutableFloatStateOf(prefs.getFloat("distance", 0f)) }
+    var totalDuration by rememberSaveable { mutableLongStateOf(prefs.getLong("duration", 0L)) }
+    var sensitivityLevel by rememberSaveable { mutableFloatStateOf(1f) }
+    var targetHits by rememberSaveable { mutableIntStateOf(0) }
+    var targetStartedAt by rememberSaveable { mutableLongStateOf(0L) }
+    var targetElapsed by rememberSaveable { mutableLongStateOf(0L) }
+    var selectedDrill by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(selectedHero, swipeCount, tapCount, drillReps, totalDistance, totalDuration) {
+        prefs.edit().putString("hero", selectedHero).putInt("swipes", swipeCount)
+            .putInt("taps", tapCount).putInt("drills", drillReps)
+            .putFloat("distance", totalDistance).putLong("duration", totalDuration).apply()
+    }
+
+    val hero = heroList.first { it.name == selectedHero }
+    val averageSpeed = if (totalDuration > 0L) totalDistance / (totalDuration / 1000f) else 0f
+
     MaterialTheme {
         Surface(Modifier.fillMaxSize(), color = Night) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101A35), Night)))) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    item {
-                        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(44.dp).background(Brush.linearGradient(listOf(Blue, Violet)), RoundedCornerShape(14.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) { Text("SL", color = Night, fontWeight = FontWeight.Black) }
-                                Column(Modifier.padding(start = 12.dp)) {
-                                    Text("MLBB SKILLLAB", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                                    Text("PERSONAL MECHANICAL TRAINER", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                                }
-                                Spacer(Modifier.weight(1f))
-                                Text("● READY", color = Color(0xFF55E6A5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                when (page) {
+                    "sensitivity" -> SensitivityPage(
+                        level = sensitivityLevel,
+                        onLevelChange = { sensitivityLevel = it },
+                        swipeCount = swipeCount,
+                        averageSpeed = averageSpeed,
+                        onSwipe = { distance, duration ->
+                            swipeCount++
+                            totalDistance += distance
+                            totalDuration += duration
+                        },
+                        onBack = { page = "home" }
+                    )
+                    "trainer" -> TrainerPage(
+                        hero = hero,
+                        selectedDrill = selectedDrill,
+                        onSelectDrill = { selectedDrill = it },
+                        onComplete = { drillReps++ },
+                        onBack = { page = "home" }
+                    )
+                    "simulator" -> SimulatorPage(
+                        hits = targetHits,
+                        elapsed = targetElapsed,
+                        onHit = {
+                            if (targetHits < 10) {
+                                if (targetStartedAt == 0L) targetStartedAt = System.currentTimeMillis()
+                                targetHits++
+                                tapCount++
+                                targetElapsed = System.currentTimeMillis() - targetStartedAt
                             }
-                            Spacer(Modifier.height(24.dp))
-                            Text("LEVEL UP YOUR", color = Muted, fontSize = 12.sp, letterSpacing = 2.sp)
-                            Text("MECHANICS.", color = White, fontWeight = FontWeight.Black, fontSize = 32.sp)
-                            Text("Train smarter. Move faster. Play cleaner.", color = Muted, fontSize = 13.sp)
-                        }
-                    }
-                    item {
-                        Column(Modifier.padding(horizontal = 20.dp)) {
-                            SectionTitle("SELECT YOUR HERO", "Four heroes supported in this first build")
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                heroList.forEach { hero ->
-                                    FilterChip(
-                                        selected = selectedHero == hero.name,
-                                        onClick = { selectedHero = hero.name },
-                                        label = { Text(hero.name, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            val hero = heroList.first { it.name == selectedHero }
-                            Card(colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(20.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(54.dp).background(Brush.linearGradient(listOf(Violet, Blue)), CircleShape), contentAlignment = Alignment.Center) {
-                                        Text(hero.mark, color = Night, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                                    }
-                                    Column(Modifier.padding(start = 14.dp)) {
-                                        Text(hero.name.uppercase(), color = White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                                        Text("ASSASSIN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text(hero.specialty, color = Muted, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Column(Modifier.padding(horizontal = 20.dp)) {
-                            SectionTitle("TRAINING MODULES", "Your mechanical improvement toolkit")
-                            Spacer(Modifier.height(10.dp))
-                            FeatureCard("01", "Sensitivity Finder", "Guided tests to compare swipe speed, control, and consistency.", "TUNE")
-                            FeatureCard("02", "Mechanical Trainer", "Hero-specific drills for cables, wall jumps, dashes, and shadows.", "TRAIN")
-                            FeatureCard("03", "Sensitivity Simulator", "Practice target tracking, swipe distance, and reaction timing.", "SIMULATE")
-                            FeatureCard("04", "AI Personal Coach", "Convert measured practice results into focused training goals.", "COACH")
-                        }
-                    }
-                    item {
-                        Column(Modifier.padding(horizontal = 20.dp)) {
-                            SectionTitle("LIVE COMPANION", "Floating tools for practice sessions")
-                            Spacer(Modifier.height(10.dp))
-                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("FLOATING ASSISTANT", color = White, fontWeight = FontWeight.Bold)
-                                    Text("Enable a movable SkillLab bubble above your game. Android will ask for overlay permission.", color = Muted, fontSize = 12.sp)
-                                    Button(onClick = onEnableOverlay, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
-                                        Text("Enable floating assistant", color = White, fontWeight = FontWeight.Bold)
-                                    }
-                                    OutlinedButton(onClick = onStopOverlay, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Stop floating assistant", color = White)
-                                    }
-                                    HorizontalDivider(color = Color(0xFF29334D))
-                                    Text("SCREEN CAPTURE", color = White, fontWeight = FontWeight.Bold)
-                                    Text("Capture begins only after you approve Android's system consent prompt. Frames are discarded locally in this MVP.", color = Muted, fontSize = 12.sp)
-                                    Button(onClick = onStartCapture, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                                        Text("Start screen capture", color = Night, fontWeight = FontWeight.Bold)
-                                    }
-                                    OutlinedButton(onClick = onStopCapture, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Stop screen capture", color = White)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Column(Modifier.padding(horizontal = 20.dp)) {
-                            SectionTitle("PERFORMANCE SNAPSHOT", "Stats will appear after training data is implemented")
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                StatCard("ACCURACY", "--", Modifier.weight(1f))
-                                StatCard("REACTION", "--", Modifier.weight(1f))
-                                StatCard("STREAK", "0", Modifier.weight(1f))
-                            }
-                            Text("No gameplay performance is measured yet. The training engine will be added after the Android foundation is tested.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
-                        }
-                    }
+                        },
+                        onReset = { targetHits = 0; targetStartedAt = 0L; targetElapsed = 0L },
+                        onBack = { page = "home" }
+                    )
+                    "performance" -> PerformancePage(swipeCount, tapCount, drillReps, averageSpeed) { page = "home" }
+                    "coach" -> CoachPage(swipeCount, drillReps, averageSpeed) { page = "home" }
+                    else -> HomePage(
+                        selectedHero = selectedHero,
+                        onSelectHero = { selectedHero = it },
+                        openSensitivity = { page = "sensitivity" },
+                        openTrainer = { page = "trainer" },
+                        openSimulator = { page = "simulator" },
+                        openPerformance = { page = "performance" },
+                        openCoach = { page = "coach" },
+                        onEnableOverlay = onEnableOverlay,
+                        onStopOverlay = onStopOverlay,
+                        onStartCapture = onStartCapture,
+                        onStopCapture = onStopCapture,
+                        swipes = swipeCount,
+                        drills = drillReps
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomePage(
+    selectedHero: String, onSelectHero: (String) -> Unit,
+    openSensitivity: () -> Unit, openTrainer: () -> Unit, openSimulator: () -> Unit,
+    openPerformance: () -> Unit, openCoach: () -> Unit,
+    onEnableOverlay: () -> Unit, onStopOverlay: () -> Unit,
+    onStartCapture: () -> Unit, onStopCapture: () -> Unit,
+    swipes: Int, drills: Int
+) {
+    val hero = heroList.first { it.name == selectedHero }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(28.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(Brush.linearGradient(listOf(Blue, Violet)), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Text("SL", color = Night, fontWeight = FontWeight.Black)
+            }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text("MLBB SKILLLAB", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                Text("PERSONAL MECHANICAL TRAINER • v0.2", color = Muted, fontSize = 9.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("● READY", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("LEVEL UP YOUR", color = Muted, fontSize = 12.sp, letterSpacing = 2.sp)
+        Text("MECHANICS.", color = White, fontWeight = FontWeight.Black, fontSize = 32.sp)
+        Text("Train smarter. Move faster. Play cleaner.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(24.dp))
+        SectionTitle("SELECT YOUR HERO", "Four heroes supported")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            heroList.forEach { item ->
+                FilterChip(selected = selectedHero == item.name, onClick = { onSelectHero(item.name) },
+                    label = { Text(item.name, fontSize = 10.sp, fontWeight = FontWeight.Bold) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(54.dp).background(Brush.linearGradient(listOf(Violet, Blue)), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(hero.mark, color = Night, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                }
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(hero.name.uppercase(), color = White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    Text("ASSASSIN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(hero.specialty, color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        SectionTitle("TRAINING MODULES", "Interactive practice tools • local progress")
+        Spacer(Modifier.height(10.dp))
+        FeatureCard("01", "Sensitivity Finder", "Measure swipe distance, duration, and average speed.", "TUNE", openSensitivity)
+        FeatureCard("02", "Mechanical Trainer", "Hero-specific drills with repetition tracking.", "TRAIN", openTrainer)
+        FeatureCard("03", "Sensitivity Simulator", "Complete a 10-target touch-response challenge.", "TEST", openSimulator)
+        FeatureCard("04", "Coach Insights", "Offline practice suggestions from your recorded results.", "COACH", openCoach)
+        FeatureCard("05", "Performance Analyzer", "Review your practice totals and movement metrics.", "STATS", openPerformance)
+        Spacer(Modifier.height(18.dp))
+        SectionTitle("LIVE COMPANION", "Floating tools for practice sessions")
+        Spacer(Modifier.height(10.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("FLOATING ASSISTANT", color = White, fontWeight = FontWeight.Bold)
+                Text("Enable the movable SkillLab bubble above your game. Android will ask for overlay permission.", color = Muted, fontSize = 12.sp)
+                Button(onClick = onEnableOverlay, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("Enable floating assistant", color = White, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onStopOverlay, modifier = Modifier.fillMaxWidth()) { Text("Stop floating assistant", color = White) }
+                HorizontalDivider(color = Color(0xFF29334D))
+                Text("SCREEN CAPTURE", color = White, fontWeight = FontWeight.Bold)
+                Text("Capture requires Android consent. Practice metrics stay on this device; screenshots are not uploaded.", color = Muted, fontSize = 12.sp)
+                Button(onClick = onStartCapture, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    Text("Start screen capture", color = Night, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onStopCapture, modifier = Modifier.fillMaxWidth()) { Text("Stop screen capture", color = White) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        SectionTitle("PERFORMANCE SNAPSHOT", "Saved locally on this phone")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("SWIPES", swipes.toString(), Modifier.weight(1f))
+            StatCard("DRILLS", drills.toString(), Modifier.weight(1f))
+            StatCard("HERO", selectedHero.uppercase(), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable
+private fun SensitivityPage(
+    level: Float, onLevelChange: (Float) -> Unit, swipeCount: Int, averageSpeed: Float,
+    onSwipe: (Float, Long) -> Unit, onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("SENSITIVITY FINDER", onBack)
+        Spacer(Modifier.height(18.dp))
+        Text("PRACTICE CONTROL PROFILE", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("Practice multiplier only. It does not change MLBB settings.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("Swipe gain • ${String.format("%.2f", level)}x", color = Violet, fontWeight = FontWeight.Bold)
+        Slider(value = level, onValueChange = onLevelChange, valueRange = 0.5f..2f,
+            colors = SliderDefaults.colors(thumbColor = Violet, activeTrackColor = Blue))
+        Spacer(Modifier.height(12.dp))
+        Text("SWIPE TEST PAD", color = White, fontWeight = FontWeight.Bold)
+        Text("Drag your finger across the pad. Repeat short, medium, and long swipes.", color = Muted, fontSize = 12.sp)
+        SwipePad(onSwipe, Modifier.fillMaxWidth().height(250.dp))
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("SWIPES", swipeCount.toString(), Modifier.weight(1f))
+            StatCard("AVG SPEED", if (averageSpeed > 0f) "${averageSpeed.roundToInt()} px/s" else "--", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        CoachNote(if (swipeCount < 5) "Complete at least 5 controlled swipes before comparing results. Keep your posture and finger consistent."
+            else if (averageSpeed < 250f) "Your recorded swipe pace is relatively controlled. Try another set with slightly longer swipes and compare consistency."
+            else "Your recorded swipe pace is relatively fast. Try short, deliberate movements and compare repeatability.")
+        Text("Use these results as practice indicators. Confirm any sensitivity adjustment inside MLBB Training Camp.", color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun TrainerPage(
+    hero: Hero, selectedDrill: String, onSelectDrill: (String) -> Unit,
+    onComplete: () -> Unit, onBack: () -> Unit
+) {
+    var sessionReps by rememberSaveable(hero.name, selectedDrill) { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("${hero.name.uppercase()} TRAINER", onBack)
+        Spacer(Modifier.height(8.dp))
+        Text(hero.specialty, color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Text("CHOOSE A DRILL", color = White, fontWeight = FontWeight.Bold)
+        hero.drills.forEach { drill ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                .background(if (selectedDrill == drill) PanelAlt else Panel, RoundedCornerShape(12.dp))
+                .clickable { onSelectDrill(drill) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(drill, color = if (selectedDrill == drill) White else Muted, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                if (selectedDrill == drill) Text("SELECTED", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        CoachNote("Perform this drill in MLBB Training Camp. Tap Record after each clean repetition. Repetitions are self-reported; the app does not yet verify the in-game movement.")
+        Spacer(Modifier.height(16.dp))
+        Text("SESSION REPETITIONS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(sessionReps.toString(), color = White, fontSize = 42.sp, fontWeight = FontWeight.Black)
+        Button(onClick = { sessionReps++; onComplete() }, enabled = selectedDrill.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+            Text("Record clean repetition", color = White, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SimulatorPage(hits: Int, elapsed: Long, onHit: () -> Unit, onReset: () -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        BackHeader("SENSITIVITY SIMULATOR", onBack)
+        Spacer(Modifier.height(12.dp))
+        Text("10-TARGET TOUCH CHALLENGE", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("Tap the target ten times. This measures touch response in SkillLab, not MLBB aim directly.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        LinearProgressIndicator(progress = { hits / 10f }, modifier = Modifier.fillMaxWidth(), color = Blue, trackColor = PanelAlt)
+        Spacer(Modifier.height(8.dp))
+        Text("$hits / 10 targets", color = Violet, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 14.dp).background(Panel, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+            if (hits < 10) {
+                Button(onClick = onHit, modifier = Modifier.size(145.dp), shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("TAP\nTARGET", color = White, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("CHALLENGE COMPLETE", color = Green, fontWeight = FontWeight.Black)
+                    Text("${String.format("%.2f", elapsed / 1000f)} sec", color = White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                    Text("Reset to try again.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        Button(onClick = onReset, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+            Text("Reset challenge", color = Night, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun PerformancePage(swipes: Int, taps: Int, drills: Int, averageSpeed: Float, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("PERFORMANCE ANALYZER", onBack)
+        Spacer(Modifier.height(18.dp))
+        Text("YOUR PRACTICE TOTALS", color = White, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("SWIPES", swipes.toString(), Modifier.weight(1f))
+            StatCard("TAPS", taps.toString(), Modifier.weight(1f))
+            StatCard("DRILLS", drills.toString(), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("AVERAGE SWIPE SPEED", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (averageSpeed > 0f) "${averageSpeed.roundToInt()} px/sec" else "--", color = White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                Text("Calculated from drag distance divided by drag duration in the SkillLab test pad.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        CoachNote("Practice metrics are stored locally on this device. They measure activity inside SkillLab, not actual match performance.")
+    }
+}
+
+@Composable
+private fun CoachPage(swipes: Int, drills: Int, averageSpeed: Float, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("COACH INSIGHTS", onBack)
+        Spacer(Modifier.height(14.dp))
+        Text("OFFLINE TRAINING COACH", color = Violet, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        Text("Your next practice focus", color = White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(14.dp))
+        CoachNote(when {
+            swipes < 5 -> "Start with Sensitivity Finder and complete at least five controlled swipes. Keep your finger and posture consistent."
+            averageSpeed < 250f -> "Your current swipe pace is controlled. Repeat with slightly longer swipes and compare whether the movement stays consistent."
+            else -> "Your recorded swipe pace is high. Practice deliberate short and medium swipes, prioritizing repeatability over raw speed."
+        })
+        Spacer(Modifier.height(12.dp))
+        CoachNote(if (drills < 10) "Choose one hero drill and record ten clean repetitions in Training Camp. Stop if execution quality drops."
+            else "You have recorded ten or more drill repetitions. Rotate to another drill and compare your consistency.")
+        Spacer(Modifier.height(12.dp))
+        Text("These are rule-based offline suggestions, not a connected generative AI coach. In-game actions are not automatically detected.", color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SwipePad(onSwipe: (Float, Long) -> Unit, modifier: Modifier = Modifier) {
+    var lastDistance by remember { mutableFloatStateOf(0f) }
+    var lastDuration by remember { mutableLongStateOf(0L) }
+    Box(modifier.padding(vertical = 10.dp)
+        .background(Brush.linearGradient(listOf(Color(0xFF1A2850), PanelAlt)), RoundedCornerShape(22.dp))
+        .pointerInput(Unit) {
+            var distance = 0f
+            var startedAt = 0L
+            detectDragGestures(
+                onDragStart = { distance = 0f; startedAt = System.currentTimeMillis() },
+                onDragEnd = {
+                    val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+                    lastDistance = distance
+                    lastDuration = duration
+                    onSwipe(distance, duration)
+                },
+                onDragCancel = { distance = 0f },
+                onDrag = { change, amount -> change.consume(); distance += hypot(amount.x, amount.y) }
+            )
+        }, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("DRAG ANYWHERE", color = White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+            Text("Swipe here to record your movement", color = Muted, fontSize = 11.sp)
+            if (lastDuration > 0L) {
+                Spacer(Modifier.height(12.dp))
+                Text("${lastDistance.roundToInt()} px • ${lastDuration} ms", color = Blue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("‹", color = Blue, fontSize = 32.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 12.dp))
+        Text(title, color = White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun CoachNote(message: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(16.dp)) {
+        Text(message, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(15.dp))
     }
 }
 
@@ -160,12 +418,9 @@ private fun SectionTitle(title: String, subtitle: String) {
 }
 
 @Composable
-private fun FeatureCard(number: String, title: String, description: String, action: String) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-    ) {
+private fun FeatureCard(number: String, title: String, description: String, action: String, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(number, color = Violet, fontWeight = FontWeight.Black, fontSize = 20.sp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -182,7 +437,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
     Card(modifier, colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(12.dp)) {
             Text(label, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(value, color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text(value, color = White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
