@@ -1,6 +1,15 @@
 package com.skilllab.mlbb
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.Display
 import android.os.SystemClock
 import android.view.Choreographer
 import androidx.compose.foundation.background
@@ -30,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val Night = Color(0xFF080B16)
 private val Panel = Color(0xFF12182A)
@@ -134,6 +144,8 @@ fun SkillLabApp(
                         onReset = { latencySamples.clear(); joystickLatencySamples.clear(); rapidTouchSamples.clear(); rapidTouchGaps.clear() },
                         onBack = { page = "home" }
                     )
+                    "optimizer" -> RealGameOptimizerPage(onBack = { page = "home" })
+                    "heroProfile" -> HeroControlProfilePage(heroName = selectedHero, onBack = { page = "home" })
                     "performance" -> PerformancePage(swipeCount, tapCount, drillReps, averageSpeed) { page = "home" }
                     "coach" -> CoachPage(swipeCount, drillReps, averageSpeed) { page = "home" }
                     else -> HomePage(
@@ -143,6 +155,8 @@ fun SkillLabApp(
                         openTrainer = { page = "trainer" },
                         openSimulator = { page = "simulator" },
                         openPerformance = { page = "performance" },
+                        openOptimizer = { page = "optimizer" },
+                        openHeroProfile = { page = "heroProfile" },
                         openLatency = { page = "latency" },
                         openCoach = { page = "coach" },
                         onEnableOverlay = onEnableOverlay,
@@ -163,6 +177,7 @@ private fun HomePage(
     selectedHero: String, onSelectHero: (String) -> Unit,
     openSensitivity: () -> Unit, openTrainer: () -> Unit, openSimulator: () -> Unit,
     openPerformance: () -> Unit, openCoach: () -> Unit, openLatency: () -> Unit,
+    openOptimizer: () -> Unit, openHeroProfile: () -> Unit,
     onEnableOverlay: () -> Unit, onStopOverlay: () -> Unit,
     onStartCapture: () -> Unit, onStopCapture: () -> Unit,
     swipes: Int, drills: Int
@@ -176,7 +191,7 @@ private fun HomePage(
             }
             Column(Modifier.padding(start = 12.dp)) {
                 Text("MLBB SKILLLAB", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                Text("PERSONAL MECHANICAL TRAINER • v0.6", color = Muted, fontSize = 9.sp)
+                Text("REAL GAME OPTIMIZER • v0.7", color = Muted, fontSize = 9.sp)
             }
             Spacer(Modifier.weight(1f))
             Text("● READY", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -216,6 +231,8 @@ private fun HomePage(
         FeatureCard("04", "Coach Insights", "Offline practice suggestions from your recorded results.", "COACH", openCoach)
         FeatureCard("05", "Performance Analyzer", "Review your practice totals and movement metrics.", "STATS", openPerformance)
         FeatureCard("06", "Latency Lab", "Measure touch-to-next-frame response inside SkillLab.", "TEST", openLatency)
+        FeatureCard("07", "Real Game Optimizer", "Check display refresh, thermal state, and Samsung game settings.", "OPTIMIZE", openOptimizer)
+        FeatureCard("08", "Hero Control Profiles", "Save and compare your manually applied MLBB control settings per hero.", "PROFILES", openHeroProfile)
         Spacer(Modifier.height(18.dp))
         SectionTitle("LIVE COMPANION", "Floating tools for practice sessions")
         Spacer(Modifier.height(10.dp))
@@ -557,6 +574,173 @@ private fun JoystickResponsePad(
             fontSize = 10.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
         )
+    }
+}
+
+@Composable
+private fun RealGameOptimizerPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val displayManager = remember { context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager }
+    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    var refreshRate by remember { mutableFloatStateOf(0f) }
+    var supportedRates by remember { mutableStateOf("") }
+    var thermal by remember { mutableStateOf("Unknown") }
+    var powerSave by remember { mutableStateOf(false) }
+    var battery by remember { mutableIntStateOf(-1) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY)
+            refreshRate = display?.refreshRate ?: 0f
+            supportedRates = display?.supportedModes
+                ?.map { it.refreshRate.toInt() }
+                ?.distinct()
+                ?.sortedDescending()
+                ?.joinToString(" / ") { "$it Hz" } ?: "Unavailable"
+            powerSave = powerManager.isPowerSaveMode
+            thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                when (powerManager.currentThermalStatus) {
+                    PowerManager.THERMAL_STATUS_NONE -> "Normal"
+                    PowerManager.THERMAL_STATUS_LIGHT -> "Light"
+                    PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+                    PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+                    PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"
+                    PowerManager.THERMAL_STATUS_EMERGENCY -> "Emergency"
+                    PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
+                    else -> "Unknown"
+                }
+            } else "Not available on this Android version"
+            val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = status?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            battery = if (level >= 0 && scale > 0) (level * 100) / scale else -1
+            delay(1500)
+        }
+    }
+
+    fun openSettings(action: String) {
+        try {
+            context.startActivity(Intent(action))
+        } catch (_: Exception) {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    fun openSamsungGamingHub() {
+        val launch = context.packageManager.getLaunchIntentForPackage("com.samsung.android.game.gamehome")
+        if (launch != null) context.startActivity(launch)
+        else openSettings(Settings.ACTION_SETTINGS)
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("REAL GAME OPTIMIZER", onBack)
+        Spacer(Modifier.height(12.dp))
+        Text("LIVE DEVICE STATUS", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("Read-only checks from Android. No root, hidden API, or game modification.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("CURRENT DISPLAY", if (refreshRate > 0f) "${refreshRate.toInt()} Hz" else "--", Modifier.weight(1f))
+            StatCard("BATTERY", if (battery >= 0) "$battery%" else "--", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = PanelAlt), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("SUPPORTED DISPLAY MODES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(supportedRates, color = White, fontWeight = FontWeight.Bold)
+                HorizontalDivider(color = Color(0xFF29334D))
+                Text("THERMAL STATUS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(thermal, color = if (thermal == "Normal") Green else Violet, fontWeight = FontWeight.Bold)
+                HorizontalDivider(color = Color(0xFF29334D))
+                Text("ANDROID POWER SAVER", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (powerSave) "ON — may restrict performance" else "OFF", color = if (powerSave) Violet else Green, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("SAFE OPTIMIZATION CHECKLIST", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        CoachNote("1. Set Settings → Display → Motion smoothness to Adaptive. Confirm the current display rate above after returning. Adaptive can change refresh rate dynamically; it does not guarantee MLBB renders at 120 FPS.")
+        Spacer(Modifier.height(8.dp))
+        CoachNote("2. If you use a screen protector, check Settings → Display → Touch sensitivity. Turn it on only when needed for the protector. It is not a universal input-lag booster.")
+        Spacer(Modifier.height(8.dp))
+        CoachNote("3. In Samsung Gaming Hub → Game Booster → Game optimization, test Performance against Standard. Performance can increase heat and battery use. Recheck thermal status after a practice match.")
+        Spacer(Modifier.height(8.dp))
+        CoachNote("4. Stop SkillLab screen capture and close unnecessary floating panels during ranked play. Capture and overlays consume resources and can themselves affect frame pacing.")
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = { openSettings(Settings.ACTION_DISPLAY_SETTINGS) }, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+            Text("Open Display Settings", color = White, fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(onClick = { openSamsungGamingHub() }, modifier = Modifier.fillMaxWidth()) {
+            Text("Open Samsung Gaming Hub / Game Booster", color = White)
+        }
+        OutlinedButton(onClick = {
+            try {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:com.mobile.legends")))
+            } catch (_: Exception) { }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("Open MLBB App Info", color = White)
+        }
+        Spacer(Modifier.height(10.dp))
+        CoachNote("FPS note: this screen does not claim to read MLBB's actual rendered FPS. Use Samsung Game Booster / its available performance monitor or the game's own FPS display for an in-match reading. The refresh rate shown here is the display mode, not the game's FPS.")
+    }
+}
+
+@Composable
+private fun HeroControlProfilePage(heroName: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("hero_control_profiles", Context.MODE_PRIVATE) }
+    var camera by rememberSaveable(heroName) {
+        mutableFloatStateOf(prefs.getFloat("${heroName}_camera", 50f))
+    }
+    var wheel by rememberSaveable(heroName) {
+        mutableFloatStateOf(prefs.getFloat("${heroName}_wheel", 50f))
+    }
+    var slip by rememberSaveable(heroName) {
+        mutableFloatStateOf(prefs.getFloat("${heroName}_slip", 50f))
+    }
+    var saved by rememberSaveable(heroName) { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("${heroName.uppercase()} PROFILE", onBack)
+        Spacer(Modifier.height(12.dp))
+        Text("IN-GAME CONTROL RECORD", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("Copy the values you actually set inside MLBB. SkillLab stores a record; it does not write settings into the game.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        Text("Camera sensitivity • ${camera.toInt()}", color = Violet, fontWeight = FontWeight.Bold)
+        Slider(value = camera, onValueChange = { camera = it; saved = false }, valueRange = 0f..100f, steps = 99,
+            colors = SliderDefaults.colors(thumbColor = Violet, activeTrackColor = Blue))
+        Text("Skill wheel size • ${wheel.toInt()}", color = Violet, fontWeight = FontWeight.Bold)
+        Slider(value = wheel, onValueChange = { wheel = it; saved = false }, valueRange = 0f..100f, steps = 99,
+            colors = SliderDefaults.colors(thumbColor = Violet, activeTrackColor = Blue))
+        Text("Cast slip protection • ${slip.toInt()}", color = Violet, fontWeight = FontWeight.Bold)
+        Slider(value = slip, onValueChange = { slip = it; saved = false }, valueRange = 0f..100f, steps = 99,
+            colors = SliderDefaults.colors(thumbColor = Violet, activeTrackColor = Blue))
+        Spacer(Modifier.height(8.dp))
+        CoachNote("These three sliders are a notebook for your in-game values, not live MLBB controls. Open MLBB → Settings → Controls / Skill Settings, adjust one option at a time, then record the exact values here. Menu names and available controls can vary by game build.")
+        Spacer(Modifier.height(10.dp))
+        CoachNote(when (heroName) {
+            "Fanny" -> "Fanny test: in Training Camp, repeat the same two-cable route ten times. Record clean cable hits, missed cables, energy left, and whether a fast direction change is registered."
+            "Ling" -> "Ling test: repeat the same wall-to-wall route ten times. Record failed wall attachments, direction corrections, and time to complete the route."
+            "Lancelot" -> "Lancelot test: repeat the same dash route and skill sequence ten times. Record missed target dashes and unintended direction changes."
+            else -> "Hayabusa test: repeat the same shadow placement and return sequence ten times. Record failed shadow switches and unintended direction changes."
+        })
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = {
+            prefs.edit()
+                .putFloat("${heroName}_camera", camera)
+                .putFloat("${heroName}_wheel", wheel)
+                .putFloat("${heroName}_slip", slip)
+                .apply()
+            saved = true
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+            Text(if (saved) "Profile Saved" else "Save $heroName Profile", color = White, fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(onClick = {
+            val launch = context.packageManager.getLaunchIntentForPackage("com.mobile.legends")
+            if (launch != null) context.startActivity(launch)
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("Open Mobile Legends", color = White)
+        }
+        Text("A/B rule: change only one in-game setting per test block. Keep the same hero, route, device temperature, and graphics settings. Compare clean repetitions before keeping a change.", color = Muted, fontSize = 10.sp)
     }
 }
 
