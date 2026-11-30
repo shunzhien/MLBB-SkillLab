@@ -25,6 +25,7 @@ import com.skilllab.mlbb.MainActivity
 class CaptureService : Service() {
     companion object {
         const val ACTION_START = "com.skilllab.mlbb.capture.START"
+        const val ACTION_STOP = "com.skilllab.mlbb.capture.STOP"
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         private const val CHANNEL_ID = "skilllab_capture"
@@ -38,6 +39,11 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action != ACTION_START) {
             stopSelf()
             return START_NOT_STICKY
@@ -112,23 +118,18 @@ class CaptureService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("MLBB SkillLab is capturing the screen")
-                .setContentText("Return to SkillLab to stop capture.")
-                .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentIntent(openApp)
-                .setOngoing(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setContentTitle("MLBB SkillLab screen capture")
-                .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentIntent(openApp)
-                .setOngoing(true)
-                .build()
-        }
+        val stopIntent = PendingIntent.getService(
+            this, 1, Intent(this, CaptureService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("MLBB SkillLab is capturing the screen")
+            .setContentText("Frames are processed locally and discarded.")
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentIntent(openApp)
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop capture", stopIntent).build())
+            .setOngoing(true)
+            .build()
     }
 
     private fun releaseCaptureResources() {
