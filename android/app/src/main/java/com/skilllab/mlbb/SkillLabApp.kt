@@ -151,7 +151,7 @@ private fun HomePage(
             }
             Column(Modifier.padding(start = 12.dp)) {
                 Text("MLBB SKILLLAB", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                Text("PERSONAL MECHANICAL TRAINER • v0.2", color = Muted, fontSize = 9.sp)
+                Text("PERSONAL MECHANICAL TRAINER • v0.3", color = Muted, fontSize = 9.sp)
             }
             Spacer(Modifier.weight(1f))
             Text("● READY", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
