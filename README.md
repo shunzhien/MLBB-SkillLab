@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.5 foundation
+## Version 0.6 foundation
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -11,6 +11,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - 10-target tap challenge measuring touch response time
 - Latency Lab: 30-tap touch-down-to-next-app-frame estimate with average, P95, and maximum results
 - Joystick drag diagnostic: up to 120 movement-event-to-next-frame samples with average and P95 summaries
+- Rapid touch re-entry diagnostic: 30 tap-release-tap gestures with app-observed touch-down counts, re-touch gaps, and touch-to-next-frame timing
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
@@ -35,7 +36,8 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - The practice multiplier is an in-app reference only; it does not change MLBB settings.
 - Hero drill repetitions are self-reported. The app does not yet detect whether a cable, dash, wall jump, shadow or combo was executed correctly in the game.
 - The 10-target challenge measures taps within SkillLab, not in-game aiming accuracy.
-- Latency Lab measures app-level touch-down-to-next-frame estimates for taps and joystick-like drags. It is not a direct reading of MLBB latency, the touch controller, network ping, or server response.
+- Latency Lab measures app-level touch-down-to-next-frame estimates for taps, joystick-like drags, and rapid re-touch gestures. It is not a direct reading of MLBB latency, the touch controller, network ping, or server response.
+- Rapid touch re-entry counts separate touch-down gestures received by SkillLab. It cannot observe touches missed inside MLBB or prove the cause of a missed game input.
 - Screen capture creates a virtual display and consumes resources even though frames are immediately discarded. Stop capture when it is not needed, especially while diagnosing game performance.
 - Coach Insights are simple offline rules based on recorded practice totals, not a connected generative AI model.
 
@@ -48,7 +50,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 
 ## Next development steps
 1. Compare tap and joystick drag diagnostic results with screen capture off and on, under identical phone conditions.
-2. Test the v0.5 modules on the S23 Ultra and fix any build or runtime issues.
+2. Test the v0.6 rapid touch re-entry diagnostic on the S23 Ultra and compare repeated runs.
 3. Improve floating assistant interaction and lifecycle handling.
 4. Validate repeatable hero-specific drills with real gameplay samples.
 5. Add optional local screen-frame analysis only after explicit user consent and device performance testing.
