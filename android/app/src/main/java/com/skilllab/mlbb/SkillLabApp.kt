@@ -191,7 +191,7 @@ private fun HomePage(
             }
             Column(Modifier.padding(start = 12.dp)) {
                 Text("MLBB SKILLLAB", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                Text("F2 DIRECT TOUCH • v0.12", color = Muted, fontSize = 9.sp)
+                Text("F2 LIVE FORWARD • v0.13", color = Muted, fontSize = 9.sp)
             }
             Spacer(Modifier.weight(1f))
             Text("● READY", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
