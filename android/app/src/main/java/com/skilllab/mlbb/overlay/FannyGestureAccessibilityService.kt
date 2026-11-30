@@ -3,6 +3,7 @@ package com.skilllab.mlbb.overlay
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.TouchInteractionController
 import android.os.Build
+import android.view.Display
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 
@@ -82,7 +83,7 @@ class FannyGestureAccessibilityService : AccessibilityService() {
 
     @android.annotation.TargetApi(33)
     private fun registerTouchDelegation() {
-        val controller = touchInteractionController
+        val controller = getTouchInteractionController(Display.DEFAULT_DISPLAY)
         controller.registerCallback(mainExecutor, object : TouchInteractionController.Callback {
             override fun onMotionEvent(event: MotionEvent) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -110,7 +111,7 @@ class FannyGestureAccessibilityService : AccessibilityService() {
     @android.annotation.TargetApi(33)
     private fun unregisterTouchDelegation() {
         try {
-            touchInteractionController.unregisterAllCallbacks()
+            getTouchInteractionController(Display.DEFAULT_DISPLAY).unregisterAllCallbacks()
         } catch (_: Exception) {
         }
     }
