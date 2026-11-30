@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             SkillLabApp(
                 onEnableOverlay = {
                     if (Settings.canDrawOverlays(this)) {
-                        startService(Intent(this, FloatingAssistantService::class.java))
+                        ContextCompat.startForegroundService(this, Intent(this, FloatingAssistantService::class.java))
                     } else {
                         startActivity(
                             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
