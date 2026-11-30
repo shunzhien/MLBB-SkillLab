@@ -1,6 +1,13 @@
 package com.skilllab.mlbb.overlay
 
 import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -27,9 +34,12 @@ class FloatingAssistantService : Service() {
     private var bubble: TextView? = null
     private var panel: LinearLayout? = null
     private var trigger: TextView? = null
+    private var triggerRoot: LinearLayout? = null
+    private var triggerMenu: LinearLayout? = null
     private var triggerParams: WindowManager.LayoutParams? = null
     private var triggerVisible = true
     private var triggerSizeDp = 58
+    private var moveMode = false
     private var expanded = false
     private lateinit var params: WindowManager.LayoutParams
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -37,8 +47,41 @@ class FloatingAssistantService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    private fun startAsForeground() {
+        val channelId = "skilllab_floating_assistant"
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "SkillLab Floating Assistant", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Keeps the user-enabled floating assistant available over other apps."
+                }
+            )
+        }
+        val openIntent = PendingIntent.getActivity(
+            this, 20, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification: Notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle("SkillLab assistant is active")
+            .setContentText("Floating Fanny AssistiveTouch is available. Tap to open settings.")
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(2408, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(2408, notification)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        startAsForeground()
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return
@@ -196,7 +239,7 @@ class FloatingAssistantService : Service() {
     }
 
     private fun showFannyTrigger() {
-        if (!triggerVisible || trigger != null) return
+        if (!triggerVisible || triggerRoot != null) return
         val size = dp(triggerSizeDp)
         val button = TextView(this).apply {
             text = "F2"
@@ -212,10 +255,28 @@ class FloatingAssistantService : Service() {
                 setStroke(dp(2), 0xFFDBEAFE.toInt())
             }
             elevation = dp(8).toFloat()
-            contentDescription = "Fanny Smart Trigger cue. Tap here, then manually tap Skill 2 in Mobile Legends."
+            contentDescription = "Fanny AssistiveTouch. Tap to open menu. Choose Move Button to reposition."
+        }
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(6), dp(8), dp(8))
+            background = roundedBackground(0xF210182D.toInt(), 16, 0xFF53658F.toInt())
+        }
+        menu.addView(makeText("FANNY ASSIST", 10f, 0xFF38BDF8.toInt(), true))
+        menu.addView(makeAction("HAPTIC CUE", ::fireTriggerCue))
+        menu.addView(makeAction("MOVE BUTTON", ::armTriggerMove))
+        menu.addView(makeAction("CLOSE MENU", ::closeTriggerMenu))
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(button, LinearLayout.LayoutParams(size, size))
+            addView(menu, LinearLayout.LayoutParams(dp(154), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         val p = WindowManager.LayoutParams(
-            size, size,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
@@ -241,28 +302,31 @@ class FloatingAssistantService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
-                    if (moved) {
-                        val metrics = resources.displayMetrics
-                        val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
-                        val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
-                        p.x = (startX + dx.toInt()).coerceIn(0, maxX)
-                        p.y = (startY + dy.toInt()).coerceIn(0, maxY)
-                        try { windowManager?.updateViewLayout(view, p) } catch (_: Exception) { }
+                    if (moveMode) {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                        if (moved) {
+                            val metrics = resources.displayMetrics
+                            val maxX = (metrics.widthPixels - container.width).coerceAtLeast(0)
+                            val maxY = (metrics.heightPixels - container.height).coerceAtLeast(0)
+                            p.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                            p.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                            try { windowManager?.updateViewLayout(container, p) } catch (_: Exception) { }
+                        }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) {
-                        triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                    if (moveMode) {
+                        if (moved) {
+                            triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                            moveMode = false
+                            button.text = "F2"
+                            button.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        }
                     } else {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        (view as TextView).text = "✓"
-                        mainHandler.postDelayed({
-                            if (trigger === view) (view as TextView).text = "F2"
-                        }, 220L)
+                        toggleTriggerMenu()
                     }
                     true
                 }
@@ -271,21 +335,52 @@ class FloatingAssistantService : Service() {
             }
         }
         trigger = button
+        triggerRoot = container
+        triggerMenu = menu
         triggerParams = p
         try {
-            windowManager?.addView(button, p)
+            windowManager?.addView(container, p)
         } catch (_: Exception) {
             trigger = null
+            triggerRoot = null
+            triggerMenu = null
             triggerParams = null
         }
     }
 
+    private fun toggleTriggerMenu() {
+        val menu = triggerMenu ?: return
+        menu.visibility = if (menu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        triggerRoot?.let { try { windowManager?.updateViewLayout(it, triggerParams) } catch (_: Exception) { } }
+    }
+
+    private fun closeTriggerMenu() {
+        triggerMenu?.visibility = View.GONE
+        triggerRoot?.let { try { windowManager?.updateViewLayout(it, triggerParams) } catch (_: Exception) { } }
+    }
+
+    private fun fireTriggerCue() {
+        trigger?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        trigger?.text = "✓"
+        mainHandler.postDelayed({ trigger?.text = if (moveMode) "↕" else "F2" }, 220L)
+        closeTriggerMenu()
+    }
+
+    private fun armTriggerMove() {
+        moveMode = true
+        trigger?.text = "↕"
+        closeTriggerMenu()
+    }
+
     private fun removeFannyTrigger() {
-        trigger?.let { view ->
+        triggerRoot?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
         trigger = null
+        triggerRoot = null
+        triggerMenu = null
         triggerParams = null
+        moveMode = false
     }
 
     private fun toggleFannyTrigger() {
@@ -301,10 +396,9 @@ class FloatingAssistantService : Service() {
         val view = trigger ?: return
         val p = triggerParams ?: return
         val size = dp(triggerSizeDp)
-        p.width = size
-        p.height = size
+        view.layoutParams = LinearLayout.LayoutParams(size, size)
         view.textSize = (triggerSizeDp / 3.6f).coerceIn(12f, 23f)
-        try { windowManager?.updateViewLayout(view, p) } catch (_: Exception) { }
+        try { triggerRoot?.let { windowManager?.updateViewLayout(it, p) } } catch (_: Exception) { }
         refreshPanel()
     }
 
