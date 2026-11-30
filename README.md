@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.2 foundation
+## Version 0.3 foundation
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -11,7 +11,8 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - 10-target tap challenge measuring touch response time
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
-- Floating assistant overlay
+- Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
+- Screen-capture notification with a one-tap stop action
 - GitHub Actions debug APK build
 
 ## Build and install
