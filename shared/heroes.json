@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "heroes": [
+    {"id":"fanny","name":"Fanny","role":"Assassin","drills":["cable_accuracy","double_cable","triple_cable","energy_management"]},
+    {"id":"ling","name":"Ling","role":"Assassin","drills":["wall_jump","ultimate_timing","sword_collection","rotation"]},
+    {"id":"lancelot","name":"Lancelot","role":"Assassin","drills":["dash_accuracy","puncture_reset","skill2_timing","combo_execution"]},
+    {"id":"hayabusa","name":"Hayabusa","role":"Assassin","drills":["shadow_control","shadow_switching","ultimate_targeting","combo_execution"]}
+  ]
+}
