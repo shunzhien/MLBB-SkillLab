@@ -480,15 +480,13 @@ class FloatingAssistantService : Service() {
             "F2 captures your manual drag and replays the same path into MLBB after release. Android accessibility permission is required; a short replay delay is expected.",
             10f, 0xFFB7C3DC.toInt()
         ))
-        current.addView(makeText(
-            "GESTURE BRIDGE • ${if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"}",
-            10f, if (FannyGestureBridge.isConnected()) 0xFF55E6A5.toInt() else 0xFFFFC266.toInt(), true
-        ))
+        val bridgeStatus = if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"
+        val bridgeColor = if (FannyGestureBridge.isConnected()) 0xFF55E6A5.toInt() else 0xFFFFC266.toInt()
+        val visibilityStatus = if (triggerVisible) "VISIBLE" else "HIDDEN"
+        val modeStatus = if (moveMode) "MOVE POSITION" else "SKILL 2 DRAG"
+        current.addView(makeText("GESTURE BRIDGE • $bridgeStatus", 10f, bridgeColor, true))
         current.addView(makeAction("OPEN ACCESSIBILITY SETTINGS", ::openAccessibilitySettings))
-        current.addView(makeText(
-            "F2 • ${if (triggerVisible) "VISIBLE" else "HIDDEN"} • ${triggerSizeDp}dp • ${if (moveMode) "MOVE POSITION" else "SKILL 2 DRAG"}",
-            10f, 0xFF38BDF8.toInt(), true
-        ))
+        current.addView(makeText("F2 • $visibilityStatus • ${triggerSizeDp}dp • $modeStatus", 10f, 0xFF38BDF8.toInt(), true))
         current.addView(makeAction(if (moveMode) "FINISH F2 POSITION" else "MOVE F2 POSITION", ::toggleTriggerMoveMode))
         current.addView(makeAction(if (triggerVisible) "HIDE F2" else "SHOW F2", ::toggleFannyTrigger))
         current.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
