@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="f2_gesture_service_description">Forwards the finger touch and drag that the user performs on SkillLab F2 to the active game in short continued gesture segments. Does not inspect screen content or choose actions.</string>
+</resources>
