@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.9 — Fanny AssistiveTouch
+## Version 0.10 — F2 Touch-through Drag Control
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -19,10 +19,10 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
-- Fanny AssistiveTouch: independent floating F2 button with a tap-to-open quick menu
-- Button movement is explicit: tap F2 → choose MOVE BUTTON → drag; ordinary taps never reposition it
-- HAPTIC CUE menu action gives tactile/visual confirmation; it does not inject a touch into MLBB
-- Position and size (44–84 dp) are saved locally
+- F2 is a visible touch-through marker positioned over MLBB Skill 2; while locked, touches and drag gestures pass through to MLBB
+- F2 has no popup or action menu, so it cannot interrupt a Skill 2 drag by opening its own menu
+- F2 position, size (44–84 dp), visibility, and move mode are controlled only from the SL companion panel
+- Choose MOVE F2 POSITION in SL, drag the marker once, and it automatically locks and returns to touch-through mode on release
 - Floating assistant runs as a user-enabled special-use foreground service with an ongoing notification so it can remain visible when MLBB is opened
 - Screen-capture notification with a one-tap stop action
 - GitHub Actions debug APK build
@@ -40,14 +40,14 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 4. Open Mobile Legends and check the overlay remains visible.
 5. Stop screen capture from SkillLab when finished.
 
-## Version 0.9 AssistiveTouch setup
+## Version 0.10 F2 touch-through setup
 1. Open SkillLab and enable the floating assistant. Grant Android's Appear on top permission if requested.
-2. A separate `F2` AssistiveTouch-style button appears over the screen. A normal tap opens its quick menu; it does not move the button.
-3. In the F2 menu, choose `MOVE BUTTON`, then drag F2 to the desired location. Release to save its position and exit move mode.
-4. Choose `HAPTIC CUE` for tactile/visual feedback. Tap `CLOSE MENU` to dismiss the quick menu.
-5. Tap the `SL` bubble to open the companion panel. Use `F2 SIZE +` / `F2 SIZE −` to adjust its size, or `HIDE F2 TRIGGER` / `SHOW F2 TRIGGER` to toggle it.
-6. The assistant runs with an ongoing Android notification while enabled. Use `STOP FLOATING ASSISTANT` in the SL menu to stop it.
-7. F2 does not pass taps through to MLBB, does not send a second tap to the game, and does not automate or modify gameplay. Place it beside the in-game controls, not on top of them.
+2. F2 appears as a marker over the game. When its position is locked, the overlay window is not touchable, so your finger's normal tap/drag reaches the MLBB control underneath it.
+3. Tap SL to open the companion panel. Choose MOVE F2 POSITION; the SL panel collapses and F2 enters temporary move mode.
+4. Drag F2 to align it with the in-game Skill 2 button, then release. F2 saves the position and automatically locks back into touch-through mode.
+5. Use the SL panel for F2 SIZE + / F2 SIZE − and HIDE F2 / SHOW F2. F2 itself never opens a menu.
+6. The F2 marker does not generate a second tap or replay gestures. It lets the original finger gesture pass through to MLBB; the game remains responsible for the native Skill 2 drag and release.
+7. The assistant runs with an ongoing Android notification while enabled. Use STOP FLOATING ASSISTANT in the SL menu to stop it.
 
 ## Version 0.7 optimization workflow
 1. Open Real Game Optimizer and note the current display refresh rate, thermal status, battery, and power-saver state.
@@ -71,7 +71,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 ## Privacy and game integrity
 - Screen capture begins only after explicit Android system consent.
 - The current capture service acquires and immediately discards frames locally; it does not save or upload screenshots.
-- The overlay does not inject into MLBB, automate taps, read game memory, or change in-game settings. The F2 AssistiveTouch is a separate menu and haptic/visual cue only; it cannot forward or replay touches into MLBB.
+- The overlay does not inject synthetic input into MLBB, automate taps, read game memory, or change in-game settings. When F2 is locked, it is a non-touchable visual marker; its touch-through window allows the user's original finger gesture to reach the MLBB control underneath. Repositioning is enabled only on explicit request from the SL panel.
 - Real Game Optimizer reads public Android display, battery, power-saver, and thermal status APIs. It does not change CPU/GPU clocks, touchscreen firmware, game frame rate, or thermal throttling policy.
 - Hero Control Profiles are local records of values that the user manually enters after changing MLBB settings. They do not remotely apply or inject settings into the game.
 - Actual MLBB FPS must be checked using a game-side or Samsung-supported in-game monitor; the app's current display refresh rate is not a substitute.
