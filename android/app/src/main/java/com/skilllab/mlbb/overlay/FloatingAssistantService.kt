@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.PointF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
@@ -25,6 +26,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.skilllab.mlbb.MainActivity
 import kotlin.math.abs
 
@@ -39,6 +41,7 @@ class FloatingAssistantService : Service() {
     private var triggerVisible = true
     private var triggerSizeDp = 58
     private var moveMode = false
+    private var gestureReplayInProgress = false
     private var expanded = false
     private lateinit var params: WindowManager.LayoutParams
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -162,7 +165,9 @@ class FloatingAssistantService : Service() {
         actionPanel.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
         actionPanel.addView(makeText("Practice tools are ready. Game controls are never automated.", 10f, 0xFFB7C3DC.toInt()))
         actionPanel.addView(makeText("FANNY ASSISTIVE CONTROL", 11f, 0xFF38BDF8.toInt(), true))
-        actionPanel.addView(makeText("F2 is touch-through while locked, so MLBB receives your normal Skill 2 drag. Use this SL menu to reposition or resize the F2 marker.", 10f, 0xFFB7C3DC.toInt()))
+        actionPanel.addView(makeText("F2 records your manual drag and replays that same path into MLBB after release. A short delay is expected; this is not live touch forwarding.", 10f, 0xFFB7C3DC.toInt()))
+        actionPanel.addView(makeText("GESTURE BRIDGE • ${if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"}", 10f, 0xFF38BDF8.toInt(), true))
+        actionPanel.addView(makeAction("OPEN ACCESSIBILITY SETTINGS", ::openAccessibilitySettings))
         actionPanel.addView(makeAction("MOVE F2 POSITION", ::toggleTriggerMoveMode))
         actionPanel.addView(makeAction(if (triggerVisible) "HIDE F2" else "SHOW F2", ::toggleFannyTrigger))
         actionPanel.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
@@ -255,64 +260,114 @@ class FloatingAssistantService : Service() {
                 setStroke(dp(2), 0xFFDBEAFE.toInt())
             }
             elevation = dp(8).toFloat()
-            contentDescription = "F2 touch-through marker. Game touches pass through while position is locked."
+            contentDescription = "F2 drag control. Drag to record a Skill 2 gesture; SkillLab replays it after release."
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(button, LinearLayout.LayoutParams(size, size))
         }
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         val p = WindowManager.LayoutParams(
             size, size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            baseFlags,
             PixelFormat.TRANSLUCENT
         ).apply {
+            // Keep below Android 12's default maximum obscuring opacity for safe pass-through during replay.
             alpha = 0.72f
             gravity = Gravity.TOP or Gravity.START
             x = triggerPrefs.getInt("x", dp(260)).coerceAtLeast(0)
             y = triggerPrefs.getInt("y", dp(480)).coerceAtLeast(0)
         }
+
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
+        var gestureStartTime = 0L
         var moved = false
+        val gesturePoints = mutableListOf<PointF>()
+
         button.setOnTouchListener { _, event ->
-            if (!moveMode) return@setOnTouchListener false
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startX = p.x
-                    startY = p.y
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
-                    if (moved) {
-                        val metrics = resources.displayMetrics
-                        val maxX = (metrics.widthPixels - p.width).coerceAtLeast(0)
-                        val maxY = (metrics.heightPixels - p.height).coerceAtLeast(0)
-                        p.x = (startX + dx.toInt()).coerceIn(0, maxX)
-                        p.y = (startY + dy.toInt()).coerceIn(0, maxY)
-                        try { windowManager?.updateViewLayout(container, p) } catch (_: Exception) { }
+            if (gestureReplayInProgress) return@setOnTouchListener true
+
+            if (moveMode) {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = p.x
+                        startY = p.y
+                        moved = false
+                        true
                     }
-                    true
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                        if (moved) {
+                            val metrics = resources.displayMetrics
+                            val maxX = (metrics.widthPixels - p.width).coerceAtLeast(0)
+                            val maxY = (metrics.heightPixels - p.height).coerceAtLeast(0)
+                            p.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                            p.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                            try { windowManager?.updateViewLayout(container, p) } catch (_: Exception) { }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                        setTriggerMoveMode(false)
+                        true
+                    }
+                    else -> true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
-                    setTriggerMoveMode(false)
-                    true
+            } else {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        gesturePoints.clear()
+                        downX = event.rawX
+                        downY = event.rawY
+                        gestureStartTime = event.eventTime
+                        moved = false
+                        gesturePoints.add(PointF(event.rawX, event.rawY))
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                        val last = gesturePoints.lastOrNull()
+                        if (last == null || abs(event.rawX - last.x) > 1.5f || abs(event.rawY - last.y) > 1.5f) {
+                            if (gesturePoints.size < 240) {
+                                gesturePoints.add(PointF(event.rawX, event.rawY))
+                            } else {
+                                gesturePoints[gesturePoints.lastIndex] = PointF(event.rawX, event.rawY)
+                            }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val last = gesturePoints.lastOrNull()
+                        if (last == null || abs(event.rawX - last.x) > 0.5f || abs(event.rawY - last.y) > 0.5f) {
+                            gesturePoints.add(PointF(event.rawX, event.rawY))
+                        }
+                        val duration = (event.eventTime - gestureStartTime).coerceAtLeast(60L)
+                        replayTriggerGesture(gesturePoints.toList(), duration)
+                        gesturePoints.clear()
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        gesturePoints.clear()
+                        true
+                    }
+                    else -> true
                 }
-                else -> true
             }
         }
+
         trigger = button
         triggerRoot = container
         triggerParams = p
@@ -325,18 +380,54 @@ class FloatingAssistantService : Service() {
         }
     }
 
+    private fun replayTriggerGesture(points: List<PointF>, durationMs: Long) {
+        if (points.isEmpty()) return
+        if (!FannyGestureBridge.isConnected()) {
+            trigger?.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            Toast.makeText(
+                this,
+                "Aktifkan SkillLab F2 Gesture Bridge melalui menu SL > Accessibility Settings.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val p = triggerParams ?: return
+        gestureReplayInProgress = true
+        p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try { triggerRoot?.let { windowManager?.updateViewLayout(it, p) } } catch (_: Exception) { }
+
+        trigger?.text = "…"
+        mainHandler.postDelayed({
+            FannyGestureBridge.dispatch(points, durationMs) { success ->
+                gestureReplayInProgress = false
+                val current = triggerParams
+                if (current != null) {
+                    current.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    try { triggerRoot?.let { windowManager?.updateViewLayout(it, current) } } catch (_: Exception) { }
+                }
+                trigger?.text = if (moveMode) "↕" else "F2"
+                if (!success) {
+                    Toast.makeText(this, "Drag F2 tidak berhasil diteruskan. Coba lagi.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, 60L)
+    }
+
     private fun setTriggerMoveMode(enabled: Boolean) {
         moveMode = enabled
         val view = trigger ?: return
         val p = triggerParams ?: return
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        if (!enabled) p.flags = p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         view.text = if (enabled) "↕" else "F2"
         view.contentDescription = if (enabled) {
-            "Move F2 marker. Drag once to reposition; it locks after release."
+            "Move F2 marker. Drag once to reposition; it returns to Skill 2 gesture mode on release."
         } else {
-            "F2 touch-through marker. Game touches pass through while position is locked."
+            "F2 drag control. Drag to record a Skill 2 gesture; SkillLab replays it after release."
         }
         try { triggerRoot?.let { windowManager?.updateViewLayout(it, p) } } catch (_: Exception) { }
         refreshPanel()
@@ -386,14 +477,19 @@ class FloatingAssistantService : Service() {
         current.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
         current.addView(makeText("FANNY ASSISTIVE CONTROL", 11f, 0xFF38BDF8.toInt(), true))
         current.addView(makeText(
-            "F2 is touch-through while locked. Drag the MLBB Skill 2 button underneath it normally. Use MOVE F2 only to reposition the marker.",
+            "F2 captures your manual drag and replays the same path into MLBB after release. Android accessibility permission is required; a short replay delay is expected.",
             10f, 0xFFB7C3DC.toInt()
         ))
         current.addView(makeText(
-            "F2 • ${if (triggerVisible) "VISIBLE" else "HIDDEN"} • ${triggerSizeDp}dp • ${if (moveMode) "MOVE MODE" else "LOCKED / TOUCH-THROUGH"}",
+            "GESTURE BRIDGE • \${if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"}",
+            10f, if (FannyGestureBridge.isConnected()) 0xFF55E6A5.toInt() else 0xFFFFC266.toInt(), true
+        ))
+        current.addView(makeAction("OPEN ACCESSIBILITY SETTINGS", ::openAccessibilitySettings))
+        current.addView(makeText(
+            "F2 • \${if (triggerVisible) "VISIBLE" else "HIDDEN"} • \${triggerSizeDp}dp • \${if (moveMode) "MOVE POSITION" else "SKILL 2 DRAG"}",
             10f, 0xFF38BDF8.toInt(), true
         ))
-        current.addView(makeAction(if (moveMode) "LOCK F2 POSITION" else "MOVE F2 POSITION", ::toggleTriggerMoveMode))
+        current.addView(makeAction(if (moveMode) "FINISH F2 POSITION" else "MOVE F2 POSITION", ::toggleTriggerMoveMode))
         current.addView(makeAction(if (triggerVisible) "HIDE F2" else "SHOW F2", ::toggleFannyTrigger))
         current.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
         current.addView(makeAction("F2 SIZE  +", { resizeFannyTrigger(4) }))
@@ -415,6 +511,14 @@ class FloatingAssistantService : Service() {
 
     private fun collapse() {
         if (expanded) togglePanel()
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Tidak dapat membuka Accessibility Settings.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openApp() {
