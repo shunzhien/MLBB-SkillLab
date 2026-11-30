@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.13 — F2 Live Touch Forwarding
+## Version 0.14 — F2 Native Touch Delegation
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -19,11 +19,11 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
-- F2 is a touchable overlay that captures the user's finger-down, move, and release events
-- F2 forwards the gesture to MLBB incrementally while the finger is still held, using connected AccessibilityService gesture strokes instead of waiting for release and replaying the full path
-- The forwarding queue batches move points received while Android completes the previous short stroke, then continues the same pointer until finger release
+- F2 is a visual marker aligned over the native MLBB Skill 2 hit area; it is non-touchable during play so the underlying game remains the touch target
+- On Android 13+, the AccessibilityService TouchInteractionController receives the original touch interaction and calls requestDelegating() to pass the same physical gesture to the app underneath; no synthetic event or replay is used
+- The marker briefly changes appearance when the original touch begins inside its area, then returns to normal when the interaction ends
 - F2 position, size (44–84 dp), visibility, and reposition mode are controlled from the SL companion panel
-- Accessibility gesture permission must be enabled manually for live forwarding
+- Android's touch-exploration accessibility capability must be enabled manually; the service delegates every touch interaction immediately so normal screen controls continue receiving input
 - Floating assistant runs as a user-enabled special-use foreground service with an ongoing notification so it can remain visible when MLBB is opened
 - Screen-capture notification with a one-tap stop action
 - GitHub Actions debug APK build
@@ -41,15 +41,15 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 4. Open Mobile Legends and check the overlay remains visible.
 5. Stop screen capture from SkillLab when finished.
 
-## Version 0.13 F2 live touch-forwarding setup
+## Version 0.14 F2 native touch-delegation setup
 1. Install and open SkillLab. Enable the floating assistant and grant Android's Appear on top permission.
 2. Open SL → OPEN ACCESSIBILITY SETTINGS.
-3. In Android Accessibility settings, open Installed apps / Downloaded apps → SkillLab F2 Gesture Bridge and turn it ON. Approve Android's confirmation.
+3. In Android Accessibility settings, open Installed apps / Downloaded apps → SkillLab F2 Gesture Bridge and turn it ON. Approve the touch-exploration capability if Android asks.
 4. Return to MLBB Training Camp. Tap SL → MOVE F2 POSITION and align the F2 marker directly over the center of the native Skill 2 button. Release to lock the marker.
-5. Touch F2 and drag. F2 forwards the initial touch and subsequent movement segments to MLBB while your finger is still held; it no longer waits for ACTION_UP to send the gesture.
-6. Android schedules the injected events, so no app can guarantee a fixed 1 ms end-to-end response on every device.
-7. The SL panel should show GESTURE BRIDGE • READY. If it says NEEDS ACCESSIBILITY, enable the service again in Android Settings.
-8. Test in Practice / Custom mode first. F2 forwards only the finger movement the user manually performs; it does not choose targets or generate autonomous combos.
+5. Touch the F2 marker and drag. Android's TouchInteractionController delegates the original physical touch stream to the game underneath; the marker gives a brief pressed indication. There is no record-then-replay step.
+6. The SL panel should show GESTURE BRIDGE • READY. If not, re-enable SkillLab F2 Gesture Bridge in Android Accessibility settings.
+7. Because Android touch delegation is a system accessibility feature, it briefly mediates all screen touch interactions and immediately delegates them to the app under the finger. If touch exploration conflicts with another accessibility service, disable one of the services.
+8. Test in Practice / Custom mode first. F2 does not read game memory, inspect screen content, select targets, or run autonomous combos.
 
 ## Version 0.7 optimization workflow
 1. Open Real Game Optimizer and note the current display refresh rate, thermal status, battery, and power-saver state.
