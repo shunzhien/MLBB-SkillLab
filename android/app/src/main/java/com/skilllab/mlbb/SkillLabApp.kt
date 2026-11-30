@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -67,6 +68,7 @@ fun SkillLabApp(
     var targetElapsed by rememberSaveable { mutableLongStateOf(0L) }
     var selectedDrill by rememberSaveable { mutableStateOf("") }
     val latencySamples = remember { mutableStateListOf<Long>() }
+    val joystickLatencySamples = remember { mutableStateListOf<Long>() }
 
     LaunchedEffect(selectedHero, swipeCount, tapCount, drillReps, totalDistance, totalDuration) {
         prefs.edit().putString("hero", selectedHero).putInt("swipes", swipeCount)
@@ -114,7 +116,14 @@ fun SkillLabApp(
                         onReset = { targetHits = 0; targetStartedAt = 0L; targetElapsed = 0L },
                         onBack = { page = "home" }
                     )
-                    "latency" -> LatencyLabPage(samples = latencySamples, onSample = { latencySamples.add(it) }, onReset = { latencySamples.clear() }, onBack = { page = "home" })
+                    "latency" -> LatencyLabPage(
+                        samples = latencySamples,
+                        onSample = { latencySamples.add(it) },
+                        joystickSamples = joystickLatencySamples,
+                        onJoystickSample = { if (joystickLatencySamples.size < 120) joystickLatencySamples.add(it) },
+                        onReset = { latencySamples.clear(); joystickLatencySamples.clear() },
+                        onBack = { page = "home" }
+                    )
                     "performance" -> PerformancePage(swipeCount, tapCount, drillReps, averageSpeed) { page = "home" }
                     "coach" -> CoachPage(swipeCount, drillReps, averageSpeed) { page = "home" }
                     else -> HomePage(
@@ -327,6 +336,8 @@ private fun SimulatorPage(hits: Int, elapsed: Long, onHit: () -> Unit, onReset: 
 private fun LatencyLabPage(
     samples: List<Long>,
     onSample: (Long) -> Unit,
+    joystickSamples: List<Long>,
+    onJoystickSample: (Long) -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -335,6 +346,9 @@ private fun LatencyLabPage(
     val worst = sorted.maxOrNull() ?: 0L
     val p95 = if (sorted.isNotEmpty()) sorted[((sorted.size - 1) * 0.95).toInt()] else 0L
     val currentSampleCount by rememberUpdatedState(samples.size)
+    val sortedJoystick = joystickSamples.sorted()
+    val joystickAverage = if (sortedJoystick.isNotEmpty()) sortedJoystick.average() else 0.0
+    val joystickP95 = if (sortedJoystick.isNotEmpty()) sortedJoystick[((sortedJoystick.size - 1) * 0.95).toInt()] else 0L
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         BackHeader("LATENCY LAB", onBack)
         Spacer(Modifier.height(12.dp))
@@ -382,11 +396,85 @@ private fun LatencyLabPage(
         } else {
             CoachNote("Complete all 30 taps. For a fair comparison, repeat the test under the same conditions. The measurement includes app scheduling and display-frame timing.")
         }
+        Spacer(Modifier.height(18.dp))
+        Text("JOYSTICK DRAG TEST", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("Press and drag around the pad like moving an in-game joystick. We sample movement-event to next-frame timing.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("${joystickSamples.size.coerceAtMost(120)} / 120 movement samples", color = Violet, fontWeight = FontWeight.Bold)
+        JoystickResponsePad(
+            enabled = joystickSamples.size < 120,
+            onMovementSample = onJoystickSample,
+            sampleCount = joystickSamples.size,
+            modifier = Modifier.fillMaxWidth().height(230.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("DRAG AVG", if (sortedJoystick.isNotEmpty()) "${String.format("%.1f", joystickAverage)} ms" else "--", Modifier.weight(1f))
+            StatCard("DRAG P95", if (sortedJoystick.isNotEmpty()) "${joystickP95} ms" else "--", Modifier.weight(1f))
+        }
         Spacer(Modifier.height(10.dp))
-        CoachNote("Important: this is an app-level touch-to-next-frame estimate, not a direct measurement of MLBB input latency, touch-controller latency, network ping, or server delay. SkillLab cannot directly overclock the screen or alter MLBB's input pipeline.")
+        CoachNote("Compare joystick drag results with tap results. If both remain stable in SkillLab while the MLBB joystick feels delayed, the cause may be specific to game rendering, touch-zone behavior, device settings, thermal/power state, or game-side processing. This test cannot isolate those causes by itself.")
+        Spacer(Modifier.height(10.dp))
+        CoachNote("Important: these are app-level event-to-next-frame estimates, not direct measurements of MLBB input latency, touch-controller latency, network ping, or server delay. SkillLab cannot directly overclock the screen or alter MLBB's input pipeline.")
         OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
             Text("Reset test", color = White)
         }
+    }
+}
+
+@Composable
+private fun JoystickResponsePad(
+    enabled: Boolean,
+    onMovementSample: (Long) -> Unit,
+    sampleCount: Int,
+    modifier: Modifier = Modifier
+) {
+    var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    val currentSampleCount by rememberUpdatedState(sampleCount)
+    Box(
+        modifier.padding(vertical = 10.dp).background(Panel, RoundedCornerShape(22.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(174.dp)
+                .background(Brush.radialGradient(listOf(Color(0xFF263A68), Color(0xFF111A31))), CircleShape)
+                .pointerInput(enabled) {
+                    detectDragGestures(
+                        onDragStart = { knobOffset = Offset.Zero },
+                        onDragEnd = { knobOffset = Offset.Zero },
+                        onDragCancel = { knobOffset = Offset.Zero },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            val radius = size.minDimension * 0.34f
+                            knobOffset = Offset(
+                                (knobOffset.x + amount.x).coerceIn(-radius, radius),
+                                (knobOffset.y + amount.y).coerceIn(-radius, radius)
+                            )
+                            if (enabled && currentSampleCount < 120) {
+                                val eventTimeMs = change.uptimeMillis
+                                Choreographer.getInstance().postFrameCallback { frameTimeNanos ->
+                                    onMovementSample(((frameTimeNanos / 1_000_000L) - eventTimeMs).coerceAtLeast(0L))
+                                }
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.offset { IntOffset(knobOffset.x.toInt(), knobOffset.y.toInt()) }
+                    .size(62.dp)
+                    .background(Brush.linearGradient(listOf(Blue, Violet)), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("SL", color = Night, fontWeight = FontWeight.Black)
+            }
+        }
+        Text(
+            if (enabled) "DRAG LIKE A JOYSTICK" else "SAMPLE LIMIT REACHED",
+            color = Muted,
+            fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
+        )
     }
 }
 
