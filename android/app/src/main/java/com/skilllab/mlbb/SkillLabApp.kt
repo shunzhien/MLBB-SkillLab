@@ -191,7 +191,7 @@ private fun HomePage(
             }
             Column(Modifier.padding(start = 12.dp)) {
                 Text("MLBB SKILLLAB", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                Text("FANNY SMART TRIGGER • v0.8", color = Muted, fontSize = 9.sp)
+                Text("FANNY ASSISTIVETOUCH • v0.9", color = Muted, fontSize = 9.sp)
             }
             Spacer(Modifier.weight(1f))
             Text("● READY", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
