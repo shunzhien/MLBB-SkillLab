@@ -711,7 +711,7 @@ private fun HeroControlProfilePage(heroName: String, onBack: () -> Unit) {
         Text("Skill wheel size • ${wheel.toInt()}", color = Violet, fontWeight = FontWeight.Bold)
         Slider(value = wheel, onValueChange = { wheel = it; saved = false }, valueRange = 0f..100f, steps = 99,
             colors = SliderDefaults.colors(thumbColor = Violet, activeTrackColor = Blue))
-        Text("Cast slip protection • ${slip.toInt()}", color = Violet, fontWeight = FontWeight.Bold)
+        Text("Skill slide protection • ${slip.toInt()}", color = Violet, fontWeight = FontWeight.Bold)
         Slider(value = slip, onValueChange = { slip = it; saved = false }, valueRange = 0f..100f, steps = 99,
             colors = SliderDefaults.colors(thumbColor = Violet, activeTrackColor = Blue))
         Spacer(Modifier.height(8.dp))
