@@ -369,6 +369,8 @@ class FloatingAssistantService : Service() {
         val view = trigger ?: return
         val p = triggerParams ?: return
         val size = dp(triggerSizeDp)
+        p.width = size
+        p.height = size
         view.layoutParams = LinearLayout.LayoutParams(size, size)
         view.textSize = (triggerSizeDp / 3.6f).coerceIn(12f, 23f)
         try { triggerRoot?.let { windowManager?.updateViewLayout(it, p) } } catch (_: Exception) { }
@@ -380,9 +382,17 @@ class FloatingAssistantService : Service() {
         if (!expanded) return
         current.removeAllViews()
         current.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
-        current.addView(makeText("FANNY SMART TRIGGER • ${triggerSizeDp}dp • ${if (triggerVisible) "VISIBLE" else "HIDDEN"}", 10f, 0xFF38BDF8.toInt(), true))
-        current.addView(makeText("Cue only: tap F2, then manually tap Skill 2. No automated game input.", 10f, 0xFFB7C3DC.toInt()))
-        current.addView(makeAction(if (triggerVisible) "HIDE F2 TRIGGER" else "SHOW F2 TRIGGER", ::toggleFannyTrigger))
+        current.addView(makeText("FANNY ASSISTIVE CONTROL", 11f, 0xFF38BDF8.toInt(), true))
+        current.addView(makeText(
+            "F2 is touch-through while locked. Drag the MLBB Skill 2 button underneath it normally. Use MOVE F2 only to reposition the marker.",
+            10f, 0xFFB7C3DC.toInt()
+        ))
+        current.addView(makeText(
+            "F2 • \${if (triggerVisible) "VISIBLE" else "HIDDEN"} • \${triggerSizeDp}dp • \${if (moveMode) "MOVE MODE" else "LOCKED / TOUCH-THROUGH"}",
+            10f, 0xFF38BDF8.toInt(), true
+        ))
+        current.addView(makeAction(if (moveMode) "LOCK F2 POSITION" else "MOVE F2 POSITION", ::toggleTriggerMoveMode))
+        current.addView(makeAction(if (triggerVisible) "HIDE F2" else "SHOW F2", ::toggleFannyTrigger))
         current.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
         current.addView(makeAction("F2 SIZE  +", { resizeFannyTrigger(4) }))
         current.addView(makeAction("OPEN SKILLLAB", ::openApp))
