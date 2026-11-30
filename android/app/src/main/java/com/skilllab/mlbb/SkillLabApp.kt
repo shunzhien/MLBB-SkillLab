@@ -1,9 +1,12 @@
 package com.skilllab.mlbb
 
 import android.content.Context
+import android.os.SystemClock
+import android.view.Choreographer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -63,6 +66,7 @@ fun SkillLabApp(
     var targetStartedAt by rememberSaveable { mutableLongStateOf(0L) }
     var targetElapsed by rememberSaveable { mutableLongStateOf(0L) }
     var selectedDrill by rememberSaveable { mutableStateOf("") }
+    val latencySamples = remember { mutableStateListOf<Long>() }
 
     LaunchedEffect(selectedHero, swipeCount, tapCount, drillReps, totalDistance, totalDuration) {
         prefs.edit().putString("hero", selectedHero).putInt("swipes", swipeCount)
@@ -110,6 +114,7 @@ fun SkillLabApp(
                         onReset = { targetHits = 0; targetStartedAt = 0L; targetElapsed = 0L },
                         onBack = { page = "home" }
                     )
+                    "latency" -> LatencyLabPage(samples = latencySamples, onSample = { latencySamples.add(it) }, onReset = { latencySamples.clear() }, onBack = { page = "home" })
                     "performance" -> PerformancePage(swipeCount, tapCount, drillReps, averageSpeed) { page = "home" }
                     "coach" -> CoachPage(swipeCount, drillReps, averageSpeed) { page = "home" }
                     else -> HomePage(
@@ -119,6 +124,7 @@ fun SkillLabApp(
                         openTrainer = { page = "trainer" },
                         openSimulator = { page = "simulator" },
                         openPerformance = { page = "performance" },
+                        openLatency = { page = "latency" },
                         openCoach = { page = "coach" },
                         onEnableOverlay = onEnableOverlay,
                         onStopOverlay = onStopOverlay,
@@ -137,7 +143,7 @@ fun SkillLabApp(
 private fun HomePage(
     selectedHero: String, onSelectHero: (String) -> Unit,
     openSensitivity: () -> Unit, openTrainer: () -> Unit, openSimulator: () -> Unit,
-    openPerformance: () -> Unit, openCoach: () -> Unit,
+    openPerformance: () -> Unit, openCoach: () -> Unit, openLatency: () -> Unit,
     onEnableOverlay: () -> Unit, onStopOverlay: () -> Unit,
     onStartCapture: () -> Unit, onStopCapture: () -> Unit,
     swipes: Int, drills: Int
@@ -190,6 +196,7 @@ private fun HomePage(
         FeatureCard("03", "Sensitivity Simulator", "Complete a 10-target touch-response challenge.", "TEST", openSimulator)
         FeatureCard("04", "Coach Insights", "Offline practice suggestions from your recorded results.", "COACH", openCoach)
         FeatureCard("05", "Performance Analyzer", "Review your practice totals and movement metrics.", "STATS", openPerformance)
+        FeatureCard("06", "Latency Lab", "Measure touch-to-next-frame response inside SkillLab.", "TEST", openLatency)
         Spacer(Modifier.height(18.dp))
         SectionTitle("LIVE COMPANION", "Floating tools for practice sessions")
         Spacer(Modifier.height(10.dp))
@@ -312,6 +319,72 @@ private fun SimulatorPage(hits: Int, elapsed: Long, onHit: () -> Unit, onReset: 
         }
         Button(onClick = onReset, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
             Text("Reset challenge", color = Night, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun LatencyLabPage(
+    samples: List<Long>,
+    onSample: (Long) -> Unit,
+    onReset: () -> Unit,
+    onBack: () -> Unit
+) {
+    val sorted = samples.sorted()
+    val average = if (sorted.isNotEmpty()) sorted.average() else 0.0
+    val worst = sorted.maxOrNull() ?: 0L
+    val p95 = if (sorted.isNotEmpty()) sorted[((sorted.size - 1) * 0.95).toInt()] else 0L
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        BackHeader("LATENCY LAB", onBack)
+        Spacer(Modifier.height(12.dp))
+        Text("TOUCH RESPONSE CHECK", color = White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text("Tap the test pad 30 times. SkillLab records the time from touch-down to the next app frame.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        LinearProgressIndicator(
+            progress = { (samples.size.coerceAtMost(30)) / 30f },
+            modifier = Modifier.fillMaxWidth(),
+            color = Blue,
+            trackColor = PanelAlt
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("${samples.size.coerceAtMost(30)} / 30 taps", color = Violet, fontWeight = FontWeight.Bold)
+        Box(
+            Modifier.fillMaxWidth().height(230.dp).padding(vertical = 12.dp)
+                .background(Brush.linearGradient(listOf(Color(0xFF1A2850), PanelAlt)), RoundedCornerShape(22.dp))
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        if (samples.size < 30) {
+                            val downTime = SystemClock.uptimeMillis()
+                            Choreographer.getInstance().postFrameCallback { frameTimeNanos ->
+                                val nextFrameTime = frameTimeNanos / 1_000_000L
+                                onSample((nextFrameTime - downTime).coerceAtLeast(0L))
+                            }
+                        }
+                        tryAwaitRelease()
+                    })
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("TAP HERE", color = White, fontWeight = FontWeight.Black, fontSize = 25.sp)
+                Text("Tap steadily • don't swipe", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("AVG", if (sorted.isNotEmpty()) "${String.format("%.1f", average)} ms" else "--", Modifier.weight(1f))
+            StatCard("P95", if (sorted.isNotEmpty()) "${p95} ms" else "--", Modifier.weight(1f))
+            StatCard("MAX", if (sorted.isNotEmpty()) "${worst} ms" else "--", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        if (samples.size >= 30) {
+            CoachNote("Test complete. Repeat once with screen capture OFF and once with screen capture ON. Compare the averages and P95 values. Use the same brightness, refresh-rate setting, and background-app state.")
+        } else {
+            CoachNote("Complete all 30 taps. For a fair comparison, repeat the test under the same conditions. The measurement includes app scheduling and display-frame timing.")
+        }
+        Spacer(Modifier.height(10.dp))
+        CoachNote("Important: this is an app-level touch-to-next-frame estimate, not a direct measurement of MLBB input latency, touch-controller latency, network ping, or server delay. SkillLab cannot directly overclock the screen or alter MLBB's input pipeline.")
+        OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
+            Text("Reset test", color = White)
         }
     }
 }
