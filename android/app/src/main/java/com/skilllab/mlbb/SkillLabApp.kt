@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -69,6 +71,8 @@ fun SkillLabApp(
     var selectedDrill by rememberSaveable { mutableStateOf("") }
     val latencySamples = remember { mutableStateListOf<Long>() }
     val joystickLatencySamples = remember { mutableStateListOf<Long>() }
+    val rapidTouchSamples = remember { mutableStateListOf<Long>() }
+    val rapidTouchGaps = remember { mutableStateListOf<Long>() }
 
     LaunchedEffect(selectedHero, swipeCount, tapCount, drillReps, totalDistance, totalDuration) {
         prefs.edit().putString("hero", selectedHero).putInt("swipes", swipeCount)
@@ -121,7 +125,13 @@ fun SkillLabApp(
                         onSample = { latencySamples.add(it) },
                         joystickSamples = joystickLatencySamples,
                         onJoystickSample = { if (joystickLatencySamples.size < 120) joystickLatencySamples.add(it) },
-                        onReset = { latencySamples.clear(); joystickLatencySamples.clear() },
+                        rapidTouchSamples = rapidTouchSamples,
+                        rapidTouchGaps = rapidTouchGaps,
+                        onRapidTouchSample = { frameMs, gapMs ->
+                            if (rapidTouchSamples.size < 30) rapidTouchSamples.add(frameMs)
+                            if (gapMs >= 0L && rapidTouchGaps.size < 29) rapidTouchGaps.add(gapMs)
+                        },
+                        onReset = { latencySamples.clear(); joystickLatencySamples.clear(); rapidTouchSamples.clear(); rapidTouchGaps.clear() },
                         onBack = { page = "home" }
                     )
                     "performance" -> PerformancePage(swipeCount, tapCount, drillReps, averageSpeed) { page = "home" }
@@ -338,6 +348,9 @@ private fun LatencyLabPage(
     onSample: (Long) -> Unit,
     joystickSamples: List<Long>,
     onJoystickSample: (Long) -> Unit,
+    rapidTouchSamples: List<Long>,
+    rapidTouchGaps: List<Long>,
+    onRapidTouchSample: (Long, Long) -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -413,10 +426,79 @@ private fun LatencyLabPage(
         }
         Spacer(Modifier.height(10.dp))
         CoachNote("Compare joystick drag results with tap results. If both remain stable in SkillLab while the MLBB joystick feels delayed, the cause may be specific to game rendering, touch-zone behavior, device settings, thermal/power state, or game-side processing. This test cannot isolate those causes by itself.")
+        Spacer(Modifier.height(18.dp))
+        Text("RAPID TOUCH RE-ENTRY", color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("Tap, release, then tap again as quickly as you comfortably can. Repeat 30 times to inspect how quickly this app receives separate touch-down events.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("${rapidTouchSamples.size.coerceAtMost(30)} / 30 touch-down events", color = Violet, fontWeight = FontWeight.Bold)
+        RapidTouchReentryPad(
+            sampleCount = rapidTouchSamples.size,
+            onSample = onRapidTouchSample,
+            modifier = Modifier.fillMaxWidth().height(190.dp)
+        )
+        val sortedGaps = rapidTouchGaps.sorted()
+        val averageGap = if (sortedGaps.isNotEmpty()) sortedGaps.average() else 0.0
+        val p95Gap = if (sortedGaps.isNotEmpty()) sortedGaps[((sortedGaps.size - 1) * 0.95).toInt()] else 0L
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("RE-TOUCH AVG", if (sortedGaps.isNotEmpty()) "${String.format("%.1f", averageGap)} ms" else "--", Modifier.weight(1f))
+            StatCard("RE-TOUCH P95", if (sortedGaps.isNotEmpty()) "${p95Gap} ms" else "--", Modifier.weight(1f))
+        }
+        val sortedRapidFrame = rapidTouchSamples.sorted()
+        val rapidFrameAvg = if (sortedRapidFrame.isNotEmpty()) sortedRapidFrame.average() else 0.0
+        CoachNote(if (rapidTouchSamples.size >= 30) "Test complete. Check that you deliberately performed 30 separate tap-release-tap actions. The event counter records touch-downs received by SkillLab; it cannot see touches MLBB may have missed. Repeat with the same rhythm and compare consistency."
+            else "Complete 30 quick but separate tap-release-tap actions. Do not hold your finger down between taps. A touch-down event is counted only when Android delivers a new gesture to SkillLab.")
+        if (sortedRapidFrame.isNotEmpty()) {
+            Text("Touch-down to next app frame average: ${String.format("%.1f", rapidFrameAvg)} ms", color = Blue, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(10.dp))
-        CoachNote("Important: these are app-level event-to-next-frame estimates, not direct measurements of MLBB input latency, touch-controller latency, network ping, or server delay. SkillLab cannot directly overclock the screen or alter MLBB's input pipeline.")
+        CoachNote("Important: all these are app-level measurements. They do not directly measure MLBB input latency or prove a missed game touch. Android may coalesce or route input differently across apps. SkillLab cannot change the game's touch pipeline or overclock the screen.")
         OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
             Text("Reset test", color = White)
+        }
+    }
+}
+
+@Composable
+private fun RapidTouchReentryPad(
+    sampleCount: Int,
+    onSample: (Long, Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentCount by rememberUpdatedState(sampleCount)
+    Box(
+        modifier
+            .padding(vertical = 10.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFF1A2850), PanelAlt)), RoundedCornerShape(22.dp))
+            .pointerInput(Unit) {
+                var previousUpTime = 0L
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downTime = down.uptimeMillis
+                    val gap = if (previousUpTime > 0L) (downTime - previousUpTime).coerceAtLeast(0L) else -1L
+                    if (currentCount < 30) {
+                        Choreographer.getInstance().postFrameCallback { frameTimeNanos ->
+                            val frameMs = frameTimeNanos / 1_000_000L
+                            onSample((frameMs - downTime).coerceAtLeast(0L), gap)
+                        }
+                    }
+                    var allReleased = false
+                    while (!allReleased) {
+                        val event = awaitPointerEvent()
+                        allReleased = event.changes.none { it.pressed }
+                        if (allReleased) {
+                            previousUpTime = event.changes.maxOfOrNull { it.uptimeMillis } ?: SystemClock.uptimeMillis()
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("TAP • RELEASE • TAP", color = White, fontWeight = FontWeight.Black, fontSize = 19.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Repeat quickly • keep each touch separate", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("$sampleCount / 30", color = Violet, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         }
     }
 }
