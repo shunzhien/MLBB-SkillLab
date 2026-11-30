@@ -334,6 +334,7 @@ private fun LatencyLabPage(
     val average = if (sorted.isNotEmpty()) sorted.average() else 0.0
     val worst = sorted.maxOrNull() ?: 0L
     val p95 = if (sorted.isNotEmpty()) sorted[((sorted.size - 1) * 0.95).toInt()] else 0L
+    val currentSampleCount by rememberUpdatedState(samples.size)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         BackHeader("LATENCY LAB", onBack)
         Spacer(Modifier.height(12.dp))
@@ -353,7 +354,7 @@ private fun LatencyLabPage(
                 .background(Brush.linearGradient(listOf(Color(0xFF1A2850), PanelAlt)), RoundedCornerShape(22.dp))
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = {
-                        if (samples.size < 30) {
+                        if (currentSampleCount < 30) {
                             val downTime = SystemClock.uptimeMillis()
                             Choreographer.getInstance().postFrameCallback { frameTimeNanos ->
                                 val nextFrameTime = frameTimeNanos / 1_000_000L
