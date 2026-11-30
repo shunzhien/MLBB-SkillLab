@@ -1,38 +1,49 @@
 # MLBB SkillLab
 
-Android companion for mechanical training in Mobile Legends, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
+Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## MVP 0.1
+## Version 0.2 foundation
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
+- Swipe test pad measuring touch-drag distance and duration
+- Hero-specific drill checklist with manually recorded clean repetitions
+- 10-target tap challenge measuring touch response time
+- Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
-- Movable floating assistant overlay
+- Floating assistant overlay
 - GitHub Actions debug APK build
 
-## Build
-1. Open the **Actions** tab and enable workflows if prompted.
-2. Run **Android Debug APK** or push a commit to `main`.
-3. Download the `MLBB-SkillLab-debug-apk` artifact from a successful run.
-4. Extract it and install `app-debug.apk` on the Android phone.
+## Build and install
+1. Open the **Actions** tab.
+2. Select the latest **Android Debug APK** workflow run.
+3. Download the `MLBB-SkillLab-debug-apk` artifact.
+4. Extract the ZIP and install `app-debug.apk` on the Android phone.
 
 ## Samsung S23 Ultra setup
 1. Install and open the app.
 2. Tap **Enable floating assistant** and grant *Appear on top*.
 3. Tap **Start screen capture** and approve Android's system prompt.
-4. Open Mobile Legends. Drag the floating bubble to a convenient position.
-5. Stop capture from the app when finished.
+4. Open Mobile Legends and check the overlay remains visible.
+5. Stop screen capture from SkillLab when finished.
+
+## Important measurement limits
+- Swipe speed is calculated from drag distance and duration inside SkillLab's test pad. It is not a direct reading of MLBB's internal sensitivity.
+- The practice multiplier is an in-app reference only; it does not change MLBB settings.
+- Hero drill repetitions are self-reported. The app does not yet detect whether a cable, dash, wall jump, shadow or combo was executed correctly in the game.
+- The 10-target challenge measures taps within SkillLab, not in-game aiming accuracy.
+- Coach Insights are simple offline rules based on recorded practice totals, not a connected generative AI model.
 
 ## Privacy and game integrity
 - Screen capture begins only after explicit Android system consent.
-- This MVP acquires and immediately discards frames locally; it does not save or upload screenshots.
-- The overlay is informational only. It does not inject into MLBB, automate taps, read game memory, or change in-game settings.
+- The current capture service acquires and immediately discards frames locally; it does not save or upload screenshots.
+- The overlay does not inject into MLBB, automate taps, read game memory, or change in-game settings.
+- Practice totals are stored locally using Android SharedPreferences.
 - Avoid capturing private messages, payment screens, or other sensitive content.
 
-## Roadmap
-1. Validate the Android foundation on S23 Ultra.
-2. Add local computer-vision detection for training-relevant screen events.
-3. Implement repeatable sensitivity tests and hero-specific drills.
-4. Add opt-in practice history and coach feedback.
-
-Automatic recognition and personalized sensitivity recommendations are not implemented yet. They must be validated using real gameplay samples and controlled tests before being presented as accurate.
+## Next development steps
+1. Test the v0.2 modules on the S23 Ultra and fix any build or runtime issues.
+2. Improve floating assistant interaction and lifecycle handling.
+3. Validate repeatable hero-specific drills with real gameplay samples.
+4. Add optional local screen-frame analysis only after explicit user consent and device performance testing.
+5. Build a sensitivity comparison workflow that recommends controlled in-game A/B tests rather than pretending to set game sensitivity automatically.
