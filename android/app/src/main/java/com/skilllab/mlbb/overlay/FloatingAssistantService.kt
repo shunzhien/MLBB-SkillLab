@@ -163,7 +163,7 @@ class FloatingAssistantService : Service() {
             setPadding(dp(8), dp(4), dp(8), dp(8))
         }
         actionPanel.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
-        actionPanel.addView(makeText("Practice tools are ready. Game controls are never automated.", 10f, 0xFFB7C3DC.toInt()))
+        actionPanel.addView(makeText("F2 replays only the drag path you manually perform. No autonomous gameplay actions.", 10f, 0xFFB7C3DC.toInt()))
         actionPanel.addView(makeText("FANNY ASSISTIVE CONTROL", 11f, 0xFF38BDF8.toInt(), true))
         actionPanel.addView(makeText("F2 records your manual drag and replays that same path into MLBB after release. A short delay is expected; this is not live touch forwarding.", 10f, 0xFFB7C3DC.toInt()))
         actionPanel.addView(makeText("GESTURE BRIDGE • ${if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"}", 10f, 0xFF38BDF8.toInt(), true))
