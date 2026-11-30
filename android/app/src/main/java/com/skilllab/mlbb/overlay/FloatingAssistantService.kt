@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -23,8 +26,14 @@ class FloatingAssistantService : Service() {
     private var root: LinearLayout? = null
     private var bubble: TextView? = null
     private var panel: LinearLayout? = null
+    private var trigger: TextView? = null
+    private var triggerParams: WindowManager.LayoutParams? = null
+    private var triggerVisible = true
+    private var triggerSizeDp = 58
     private var expanded = false
     private lateinit var params: WindowManager.LayoutParams
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val triggerPrefs by lazy { getSharedPreferences("fanny_smart_trigger", MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,7 +43,9 @@ class FloatingAssistantService : Service() {
             stopSelf()
             return
         }
+        triggerSizeDp = triggerPrefs.getInt("size_dp", 58).coerceIn(44, 84)
         showAssistant()
+        showFannyTrigger()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -107,6 +118,11 @@ class FloatingAssistantService : Service() {
         }
         actionPanel.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
         actionPanel.addView(makeText("Practice tools are ready. Game controls are never automated.", 10f, 0xFFB7C3DC.toInt()))
+        actionPanel.addView(makeText("FANNY SMART TRIGGER", 11f, 0xFF38BDF8.toInt(), true))
+        actionPanel.addView(makeText("Floating cue only: tap F2, feel the haptic cue, then tap Skill 2 manually. It does not inject touches into MLBB.", 10f, 0xFFB7C3DC.toInt()))
+        actionPanel.addView(makeAction(if (triggerVisible) "HIDE F2 TRIGGER" else "SHOW F2 TRIGGER", ::toggleFannyTrigger))
+        actionPanel.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
+        actionPanel.addView(makeAction("F2 SIZE  +", { resizeFannyTrigger(4) }))
         actionPanel.addView(makeAction("OPEN SKILLLAB", ::openApp))
         actionPanel.addView(makeAction("COLLAPSE", ::collapse))
         actionPanel.addView(makeAction("STOP FLOATING ASSISTANT", ::stopSelf))
@@ -178,10 +194,138 @@ class FloatingAssistantService : Service() {
         windowManager?.addView(container, params)
     }
 
+    private fun showFannyTrigger() {
+        if (!triggerVisible || trigger != null) return
+        val size = dp(triggerSizeDp)
+        val button = TextView(this).apply {
+            text = "F2"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF38BDF8.toInt(), 0xFF7657E8.toInt())
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(2), 0xFFDBEAFE.toInt())
+            }
+            elevation = dp(8).toFloat()
+            contentDescription = "Fanny Smart Trigger cue. Tap here, then manually tap Skill 2 in Mobile Legends."
+        }
+        val p = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = triggerPrefs.getInt("x", dp(260)).coerceAtLeast(0)
+            y = triggerPrefs.getInt("y", dp(480)).coerceAtLeast(0)
+        }
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = p.x
+                    startY = p.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                    if (moved) {
+                        val metrics = resources.displayMetrics
+                        val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+                        val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+                        p.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                        p.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                        try { windowManager?.updateViewLayout(view, p) } catch (_: Exception) { }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        triggerPrefs.edit().putInt("x", p.x).putInt("y", p.y).apply()
+                    } else {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        (view as TextView).text = "✓"
+                        mainHandler.postDelayed({
+                            if (trigger === view) (view as TextView).text = "F2"
+                        }, 220L)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        trigger = button
+        triggerParams = p
+        try {
+            windowManager?.addView(button, p)
+        } catch (_: Exception) {
+            trigger = null
+            triggerParams = null
+        }
+    }
+
+    private fun removeFannyTrigger() {
+        trigger?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) { }
+        }
+        trigger = null
+        triggerParams = null
+    }
+
+    private fun toggleFannyTrigger() {
+        triggerVisible = !triggerVisible
+        if (triggerVisible) showFannyTrigger() else removeFannyTrigger()
+        refreshPanel()
+    }
+
+    private fun resizeFannyTrigger(delta: Int) {
+        triggerSizeDp = (triggerSizeDp + delta).coerceIn(44, 84)
+        triggerPrefs.edit().putInt("size_dp", triggerSizeDp).apply()
+        val view = trigger ?: return
+        val p = triggerParams ?: return
+        val size = dp(triggerSizeDp)
+        p.width = size
+        p.height = size
+        view.textSize = (triggerSizeDp / 3.6f).coerceIn(12f, 23f)
+        try { windowManager?.updateViewLayout(view, p) } catch (_: Exception) { }
+    }
+
+    private fun refreshPanel() {
+        val current = panel ?: return
+        if (!expanded) return
+        current.removeAllViews()
+        current.addView(makeText("SKILLLAB • LIVE COMPANION", 10f, 0xFF9B7BFF.toInt(), true))
+        current.addView(makeText("FANNY SMART TRIGGER • ${triggerSizeDp}dp • ${if (triggerVisible) "VISIBLE" else "HIDDEN"}", 10f, 0xFF38BDF8.toInt(), true))
+        current.addView(makeText("Cue only: tap F2, then manually tap Skill 2. No automated game input.", 10f, 0xFFB7C3DC.toInt()))
+        current.addView(makeAction(if (triggerVisible) "HIDE F2 TRIGGER" else "SHOW F2 TRIGGER", ::toggleFannyTrigger))
+        current.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
+        current.addView(makeAction("F2 SIZE  +", { resizeFannyTrigger(4) }))
+        current.addView(makeAction("OPEN SKILLLAB", ::openApp))
+        current.addView(makeAction("COLLAPSE", ::collapse))
+        current.addView(makeAction("STOP FLOATING ASSISTANT", ::stopSelf))
+        root?.let { try { windowManager?.updateViewLayout(it, params) } catch (_: Exception) { } }
+    }
+
     private fun togglePanel() {
         expanded = !expanded
         panel?.visibility = if (expanded) View.VISIBLE else View.GONE
         bubble?.text = if (expanded) "SKILLLAB  ▴" else "SL"
+        if (expanded) refreshPanel()
         root?.let {
             try { windowManager?.updateViewLayout(it, params) } catch (_: Exception) { }
         }
@@ -202,6 +346,8 @@ class FloatingAssistantService : Service() {
         root?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
+        removeFannyTrigger()
+        mainHandler.removeCallbacksAndMessages(null)
         root = null
         bubble = null
         panel = null
