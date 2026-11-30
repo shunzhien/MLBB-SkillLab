@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.12 — F2 Native Touch-Through
+## Version 0.13 — F2 Live Touch Forwarding
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -19,11 +19,11 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
-- F2 is a visual touch-through marker aligned over the native MLBB Skill 2 control
-- In normal play mode, F2 uses a non-touchable overlay window so the original finger-down, move, and release events are delivered directly to the game underneath; SkillLab does not record or replay the gesture
+- F2 is a touchable overlay that captures the user's finger-down, move, and release events
+- F2 forwards the gesture to MLBB incrementally while the finger is still held, using connected AccessibilityService gesture strokes instead of waiting for release and replaying the full path
+- The forwarding queue batches move points received while Android completes the previous short stroke, then continues the same pointer until finger release
 - F2 position, size (44–84 dp), visibility, and reposition mode are controlled from the SL companion panel
-- MOVE F2 POSITION temporarily makes the marker touchable for repositioning; on release it locks back into native touch-through mode
-- No Accessibility gesture permission is required for F2 native touch-through
+- Accessibility gesture permission must be enabled manually for live forwarding
 - Floating assistant runs as a user-enabled special-use foreground service with an ongoing notification so it can remain visible when MLBB is opened
 - Screen-capture notification with a one-tap stop action
 - GitHub Actions debug APK build
@@ -41,15 +41,15 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 4. Open Mobile Legends and check the overlay remains visible.
 5. Stop screen capture from SkillLab when finished.
 
-## Version 0.12 F2 native touch-through setup
+## Version 0.13 F2 live touch-forwarding setup
 1. Install and open SkillLab. Enable the floating assistant and grant Android's Appear on top permission.
-2. Open MLBB Training Camp and enable the floating assistant.
-3. Tap SL → MOVE F2 POSITION. Drag the marker so it sits directly over the center of the native MLBB Skill 2 button, then release. F2 automatically locks into touch-through mode.
-4. In normal play mode F2 is only a visual marker. Touch and drag on the marker; Android sends your original finger gesture to the MLBB Skill 2 button underneath, so SkillLab does not add a record/replay delay.
-5. If the game does not respond, F2 may not be aligned with the native Skill 2 hit area, or Android may be blocking the obscured touch. Reposition it, keep the overlay opacity within Android's permitted obscuring limit, and test again.
-6. Use the SL panel for MOVE F2 POSITION, F2 SIZE + / F2 SIZE −, HIDE F2 / SHOW F2. F2 itself is intentionally not a clickable control in play mode.
-7. No Accessibility permission is needed for this mode. You can turn off the old SkillLab F2 Gesture Bridge accessibility service in Android Settings after updating.
-8. Test in Practice / Custom mode first. This mode does not inject or synthesize touch events; it relies on MLBB receiving the user's native touch at the underlying Skill 2 location.
+2. Open SL → OPEN ACCESSIBILITY SETTINGS.
+3. In Android Accessibility settings, open Installed apps / Downloaded apps → SkillLab F2 Gesture Bridge and turn it ON. Approve Android's confirmation.
+4. Return to MLBB Training Camp. Tap SL → MOVE F2 POSITION and align the F2 marker directly over the center of the native Skill 2 button. Release to lock the marker.
+5. Touch F2 and drag. F2 forwards the initial touch and subsequent movement segments to MLBB while your finger is still held; it no longer waits for ACTION_UP to send the gesture.
+6. Android schedules the injected events, so no app can guarantee a fixed 1 ms end-to-end response on every device.
+7. The SL panel should show GESTURE BRIDGE • READY. If it says NEEDS ACCESSIBILITY, enable the service again in Android Settings.
+8. Test in Practice / Custom mode first. F2 forwards only the finger movement the user manually performs; it does not choose targets or generate autonomous combos.
 
 ## Version 0.7 optimization workflow
 1. Open Real Game Optimizer and note the current display refresh rate, thermal status, battery, and power-saver state.
@@ -73,7 +73,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 ## Privacy and game integrity
 - Screen capture begins only after explicit Android system consent.
 - The current capture service acquires and immediately discards frames locally; it does not save or upload screenshots.
-- F2 native touch-through does not inject synthetic input or use AccessibilityService. It displays a marker while Android routes the user's original touch events to the MLBB control underneath. The marker must be aligned with the native Skill 2 hit area.
+- F2 live touch forwarding does not inject synthetic input or use AccessibilityService. It displays a marker while Android routes the user's original touch events to the MLBB control underneath. The marker must be aligned with the native Skill 2 hit area.
 - Real Game Optimizer reads public Android display, battery, power-saver, and thermal status APIs. It does not change CPU/GPU clocks, touchscreen firmware, game frame rate, or thermal throttling policy.
 - Hero Control Profiles are local records of values that the user manually enters after changing MLBB settings. They do not remotely apply or inject settings into the game.
 - Actual MLBB FPS must be checked using a game-side or Samsung-supported in-game monitor; the app's current display refresh rate is not a substitute.
