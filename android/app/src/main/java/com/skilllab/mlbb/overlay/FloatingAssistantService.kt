@@ -44,6 +44,7 @@ class FloatingAssistantService : Service() {
             return
         }
         triggerSizeDp = triggerPrefs.getInt("size_dp", 58).coerceIn(44, 84)
+        triggerVisible = triggerPrefs.getBoolean("visible", true)
         showAssistant()
         showFannyTrigger()
     }
@@ -289,6 +290,7 @@ class FloatingAssistantService : Service() {
 
     private fun toggleFannyTrigger() {
         triggerVisible = !triggerVisible
+        triggerPrefs.edit().putBoolean("visible", triggerVisible).apply()
         if (triggerVisible) showFannyTrigger() else removeFannyTrigger()
         refreshPanel()
     }
@@ -303,6 +305,7 @@ class FloatingAssistantService : Service() {
         p.height = size
         view.textSize = (triggerSizeDp / 3.6f).coerceIn(12f, 23f)
         try { windowManager?.updateViewLayout(view, p) } catch (_: Exception) { }
+        refreshPanel()
     }
 
     private fun refreshPanel() {
