@@ -1,17 +1,15 @@
 package com.skilllab.mlbb.overlay
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
-import android.graphics.Path
-import android.graphics.PointF
-import android.os.Handler
-import android.os.Looper
+import android.accessibilityservice.TouchInteractionController
+import android.os.Build
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * Forwards only the touch stream the user manually performs on the F2 overlay.
- * Each short segment continues the same accessibility stroke while the finger is held.
+ * Receives the system's original touch interaction and immediately asks Android
+ * to delegate that same physical gesture to the topmost eligible app window.
+ * No synthetic gesture is created and no finger path is recorded or replayed.
  */
 object FannyGestureBridge {
     @Volatile
@@ -26,26 +24,33 @@ object FannyGestureBridge {
     internal fun detach(service: FannyGestureAccessibilityService) {
         if (activeService === service) activeService = null
     }
+}
 
-    fun forwardTouch(action: Int, x: Float, y: Float): Boolean {
-        val service = activeService ?: return false
-        service.forwardTouch(action, x, y)
-        return true
+/** Lightweight visual feedback for the F2 marker while Android delegates a touch. */
+object F2OverlayFeedback {
+    @Volatile
+    private var listener: ((Boolean) -> Unit)? = null
+
+    fun attach(onPressedChanged: (Boolean) -> Unit) {
+        listener = onPressedChanged
+    }
+
+    fun setPressed(pressed: Boolean) {
+        listener?.invoke(pressed)
+    }
+
+    fun detach() {
+        listener = null
     }
 }
 
 class FannyGestureAccessibilityService : AccessibilityService() {
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val pendingPoints = ArrayList<PointF>()
-    private var activeStroke: GestureDescription.StrokeDescription? = null
-    private var lastForwardedPoint: PointF? = null
-    private var dispatchInFlight = false
-    private var fingerDown = false
-    private var releaseQueued = false
-
     override fun onServiceConnected() {
         super.onServiceConnected()
         FannyGestureBridge.attach(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerTouchDelegation()
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -53,124 +58,60 @@ class FannyGestureAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        resetTouchStream()
+        F2OverlayFeedback.setPressed(false)
     }
 
     override fun onDestroy() {
-        resetTouchStream()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            unregisterTouchDelegation()
+        }
+        F2OverlayFeedback.setPressed(false)
         FannyGestureBridge.detach(this)
         super.onDestroy()
     }
 
-    internal fun forwardTouch(action: Int, x: Float, y: Float) {
-        val task = Runnable { handleTouch(action, x, y) }
-        if (Looper.myLooper() == mainLooper) {
-            task.run()
-        } else {
-            mainHandler.post(task)
-        }
+    private fun isInsideF2Marker(x: Float, y: Float): Boolean {
+        val prefs = getSharedPreferences("fanny_smart_trigger", MODE_PRIVATE)
+        if (!prefs.getBoolean("visible", true) || prefs.getBoolean("move_mode", false)) return false
+        val density = resources.displayMetrics.density
+        val left = prefs.getInt("x", (260 * density).toInt()).toFloat()
+        val top = prefs.getInt("y", (480 * density).toInt()).toFloat()
+        val size = (prefs.getInt("size_dp", 58).coerceIn(44, 84) * density).toFloat()
+        return x >= left && x <= left + size && y >= top && y <= top + size
     }
 
-    private fun handleTouch(action: Int, x: Float, y: Float) {
-        when (action) {
-            MotionEvent.ACTION_DOWN -> {
-                resetTouchStream()
-                fingerDown = true
-                pendingPoints.add(PointF(x, y))
-                dispatchNextSegment()
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (!fingerDown || releaseQueued) return
-                enqueuePoint(x, y)
-                dispatchNextSegment()
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!fingerDown) return
-                enqueuePoint(x, y)
-                fingerDown = false
-                releaseQueued = true
-                dispatchNextSegment()
-            }
-        }
-    }
-
-    private fun enqueuePoint(x: Float, y: Float) {
-        val last = pendingPoints.lastOrNull() ?: lastForwardedPoint
-        if (last == null || kotlin.math.abs(last.x - x) > 0.35f || kotlin.math.abs(last.y - y) > 0.35f) {
-            if (pendingPoints.size < 180) {
-                pendingPoints.add(PointF(x, y))
-            } else {
-                pendingPoints[pendingPoints.lastIndex] = PointF(x, y)
-            }
-        }
-    }
-
-    /**
-     * Send one very short segment. A willContinue stroke keeps the synthetic pointer
-     * down; the next segment continues it from the exact previous endpoint.
-     */
-    private fun dispatchNextSegment() {
-        if (dispatchInFlight) return
-        if (activeStroke == null && pendingPoints.isEmpty()) return
-        if (activeStroke != null && pendingPoints.isEmpty() && !releaseQueued) return
-
-        val points = pendingPoints.toList()
-        pendingPoints.clear()
-        val start = lastForwardedPoint ?: points.firstOrNull() ?: return
-        val path = Path().apply {
-            moveTo(start.x, start.y)
-            val firstNewPoint = if (lastForwardedPoint == null) 1 else 0
-            for (index in firstNewPoint until points.size) {
-                lineTo(points[index].x, points[index].y)
-            }
-        }
-        val end = points.lastOrNull() ?: start
-        val willContinue = !releaseQueued
-        val stroke = try {
-            val previous = activeStroke
-            if (previous == null) {
-                GestureDescription.StrokeDescription(path, 0L, 1L, willContinue)
-            } else {
-                previous.continueStroke(path, 0L, 1L, willContinue)
-            }
-        } catch (_: IllegalStateException) {
-            resetTouchStream()
-            return
-        }
-
-        dispatchInFlight = true
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        val accepted = dispatchGesture(
-            gesture,
-            object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
-                    dispatchInFlight = false
-                    if (stroke.willContinue()) {
-                        activeStroke = stroke
-                        lastForwardedPoint = end
-                        if (pendingPoints.isNotEmpty() || releaseQueued) {
-                            dispatchNextSegment()
-                        }
-                    } else {
-                        resetTouchStream()
+    @android.annotation.TargetApi(33)
+    private fun registerTouchDelegation() {
+        val controller = touchInteractionController
+        controller.registerCallback(mainExecutor, object : TouchInteractionController.Callback {
+            override fun onMotionEvent(event: MotionEvent) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    if (isInsideF2Marker(event.rawX, event.rawY)) {
+                        F2OverlayFeedback.setPressed(true)
+                    }
+                    // Delegate the current original finger gesture. Because F2 is
+                    // FLAG_NOT_TOUCHABLE in play mode, MLBB receives it underneath.
+                    try {
+                        controller.requestDelegating()
+                    } catch (_: IllegalStateException) {
+                        F2OverlayFeedback.setPressed(false)
                     }
                 }
+            }
 
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    resetTouchStream()
+            override fun onStateChanged(state: Int) {
+                if (state == TouchInteractionController.STATE_CLEAR) {
+                    F2OverlayFeedback.setPressed(false)
                 }
-            },
-            mainHandler
-        )
-        if (!accepted) resetTouchStream()
+            }
+        })
     }
 
-    private fun resetTouchStream() {
-        pendingPoints.clear()
-        activeStroke = null
-        lastForwardedPoint = null
-        dispatchInFlight = false
-        fingerDown = false
-        releaseQueued = false
+    @android.annotation.TargetApi(33)
+    private fun unregisterTouchDelegation() {
+        try {
+            touchInteractionController.unregisterAllCallbacks()
+        } catch (_: Exception) {
+        }
     }
 }
