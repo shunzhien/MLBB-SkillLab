@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.7 foundation
+## Version 0.8 — Fanny Smart Trigger
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -19,6 +19,9 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
+- Fanny Smart Trigger: independent floating F2 cue button shown above other apps after enabling the floating assistant
+- Trigger button can be dragged independently; its position and size (44–84 dp) are saved locally
+- Trigger tap gives haptic and visual confirmation; it is a cue for the player to manually tap Skill 2, not an automated game input
 - Screen-capture notification with a one-tap stop action
 - GitHub Actions debug APK build
 
@@ -34,6 +37,13 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 3. Tap **Start screen capture** and approve Android's system prompt.
 4. Open Mobile Legends and check the overlay remains visible.
 5. Stop screen capture from SkillLab when finished.
+
+## Version 0.8 Smart Trigger setup
+1. Open SkillLab and enable the floating assistant. Grant Android's Appear on top permission if requested.
+2. A separate `F2` circular cue button appears over the screen. Drag it to a comfortable position near (not directly over) the MLBB Skill 2 button.
+3. Tap the `SL` bubble to open the companion panel. Use `F2 SIZE +` / `F2 SIZE −` to adjust its size, or `HIDE F2 TRIGGER` / `SHOW F2 TRIGGER` to toggle it.
+4. During practice, perform the Skill 2 drag-release manually. Tap the floating F2 cue for haptic/visual feedback, then manually tap the in-game Skill 2 button if needed.
+5. The F2 cue does not pass taps through to MLBB, does not send a second tap to the game, and does not automate or modify gameplay. Position it beside the in-game control, not on top of it.
 
 ## Version 0.7 optimization workflow
 1. Open Real Game Optimizer and note the current display refresh rate, thermal status, battery, and power-saver state.
@@ -57,7 +67,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 ## Privacy and game integrity
 - Screen capture begins only after explicit Android system consent.
 - The current capture service acquires and immediately discards frames locally; it does not save or upload screenshots.
-- The overlay does not inject into MLBB, automate taps, read game memory, or change in-game settings.
+- The overlay does not inject into MLBB, automate taps, read game memory, or change in-game settings. The F2 Smart Trigger is a separate haptic/visual cue only; it cannot forward or replay touches into MLBB.
 - Real Game Optimizer reads public Android display, battery, power-saver, and thermal status APIs. It does not change CPU/GPU clocks, touchscreen firmware, game frame rate, or thermal throttling policy.
 - Hero Control Profiles are local records of values that the user manually enters after changing MLBB settings. They do not remotely apply or inject settings into the game.
 - Actual MLBB FPS must be checked using a game-side or Samsung-supported in-game monitor; the app's current display refresh rate is not a substitute.
