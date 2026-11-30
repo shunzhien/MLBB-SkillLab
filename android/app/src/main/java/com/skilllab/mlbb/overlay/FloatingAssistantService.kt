@@ -163,7 +163,8 @@ class FloatingAssistantService : Service() {
         actionPanel.addView(makeText("Practice tools are ready. Game controls are never automated.", 10f, 0xFFB7C3DC.toInt()))
         actionPanel.addView(makeText("FANNY ASSISTIVE CONTROL", 11f, 0xFF38BDF8.toInt(), true))
         actionPanel.addView(makeText("F2 is touch-through while locked, so MLBB receives your normal Skill 2 drag. Use this SL menu to reposition or resize the F2 marker.", 10f, 0xFFB7C3DC.toInt()))
-        actionPanel.addView(makeAction(if (triggerVisible) "HIDE F2 TRIGGER" else "SHOW F2 TRIGGER", ::toggleFannyTrigger))
+        actionPanel.addView(makeAction("MOVE F2 POSITION", ::toggleTriggerMoveMode))
+        actionPanel.addView(makeAction(if (triggerVisible) "HIDE F2" else "SHOW F2", ::toggleFannyTrigger))
         actionPanel.addView(makeAction("F2 SIZE  −", { resizeFannyTrigger(-4) }))
         actionPanel.addView(makeAction("F2 SIZE  +", { resizeFannyTrigger(4) }))
         actionPanel.addView(makeAction("OPEN SKILLLAB", ::openApp))
@@ -268,6 +269,7 @@ class FloatingAssistantService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
+            alpha = 0.72f
             gravity = Gravity.TOP or Gravity.START
             x = triggerPrefs.getInt("x", dp(260)).coerceAtLeast(0)
             y = triggerPrefs.getInt("y", dp(480)).coerceAtLeast(0)
