@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.6 foundation
+## Version 0.7 foundation
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -12,6 +12,10 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Latency Lab: 30-tap touch-down-to-next-app-frame estimate with average, P95, and maximum results
 - Joystick drag diagnostic: up to 120 movement-event-to-next-frame samples with average and P95 summaries
 - Rapid touch re-entry diagnostic: 30 tap-release-tap gestures with app-observed touch-down counts, re-touch gaps, and touch-to-next-frame timing
+- Real Game Optimizer: live read-only display refresh rate, supported display modes, Android power-saver state, battery level, and thermal status
+- Safe settings shortcuts for Android Display settings, Samsung Gaming Hub, and MLBB app info
+- Per-hero control profiles for Fanny, Ling, Lancelot, and Hayabusa to record manually applied Camera Sensitivity, Skill Wheel Size, and Skill Slide Protection values
+- Hero-specific repeatable Training Camp test instructions for comparing control settings
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
@@ -31,6 +35,15 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 4. Open Mobile Legends and check the overlay remains visible.
 5. Stop screen capture from SkillLab when finished.
 
+## Version 0.7 optimization workflow
+1. Open Real Game Optimizer and note the current display refresh rate, thermal status, battery, and power-saver state.
+2. Open Android Display settings and set Motion smoothness to Adaptive if appropriate for battery and heat conditions. This does not force MLBB to render at 120 FPS.
+3. If a screen protector is installed, inspect the Samsung Touch sensitivity option; enable it only if needed for the protector.
+4. Open Samsung Gaming Hub → Game Booster → Game optimization and compare Performance with Standard. Monitor heat and battery after each test.
+5. Keep SkillLab screen capture OFF and close the floating panel during ranked matches unless actively needed.
+6. In each Hero Control Profile, record the values manually applied inside MLBB. Change only one in-game control setting at a time and compare repeated Training Camp trials.
+7. Use Samsung Game Booster's available per-game customization / performance monitor or MLBB's own display for actual in-game FPS. SkillLab's display refresh reading is not game FPS.
+
 ## Important measurement limits
 - Swipe speed is calculated from drag distance and duration inside SkillLab's test pad. It is not a direct reading of MLBB's internal sensitivity.
 - The practice multiplier is an in-app reference only; it does not change MLBB settings.
@@ -45,13 +58,14 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Screen capture begins only after explicit Android system consent.
 - The current capture service acquires and immediately discards frames locally; it does not save or upload screenshots.
 - The overlay does not inject into MLBB, automate taps, read game memory, or change in-game settings.
+- Real Game Optimizer reads public Android display, battery, power-saver, and thermal status APIs. It does not change CPU/GPU clocks, touchscreen firmware, game frame rate, or thermal throttling policy.
+- Hero Control Profiles are local records of values that the user manually enters after changing MLBB settings. They do not remotely apply or inject settings into the game.
+- Actual MLBB FPS must be checked using a game-side or Samsung-supported in-game monitor; the app's current display refresh rate is not a substitute.
 - Practice totals are stored locally using Android SharedPreferences.
 - Avoid capturing private messages, payment screens, or other sensitive content.
 
 ## Next development steps
-1. Compare tap and joystick drag diagnostic results with screen capture off and on, under identical phone conditions.
-2. Test the v0.6 rapid touch re-entry diagnostic on the S23 Ultra and compare repeated runs.
-3. Improve floating assistant interaction and lifecycle handling.
-4. Validate repeatable hero-specific drills with real gameplay samples.
-5. Add optional local screen-frame analysis only after explicit user consent and device performance testing.
-6. Build a sensitivity comparison workflow that recommends controlled in-game A/B tests rather than pretending to set game sensitivity automatically.
+1. Test v0.7 device status readings on the S23 Ultra against Samsung settings and Game Booster.
+2. Compare per-hero in-game control settings in Training Camp with one variable changed per trial.
+3. Validate whether overlays and screen capture affect frame pacing; keep both disabled during baseline gameplay.
+4. Only add optional local screen-frame analysis after explicit consent and device-performance testing.
