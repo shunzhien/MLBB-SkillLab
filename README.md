@@ -2,7 +2,7 @@
 
 Android practice companion for Mobile Legends mechanics, initially focused on Fanny, Ling, Lancelot, and Hayabusa.
 
-## Version 0.4 foundation
+## Version 0.5 foundation
 - Native Android app using Kotlin and Jetpack Compose
 - Dark premium blue/violet dashboard
 - Hero selector for four supported heroes
@@ -10,6 +10,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Hero-specific drill checklist with manually recorded clean repetitions
 - 10-target tap challenge measuring touch response time
 - Latency Lab: 30-tap touch-down-to-next-app-frame estimate with average, P95, and maximum results
+- Joystick drag diagnostic: up to 120 movement-event-to-next-frame samples with average and P95 summaries
 - Local practice totals and rule-based offline coaching suggestions
 - User-approved screen capture using Android MediaProjection
 - Draggable floating assistant with expandable quick menu, open-app shortcut, collapse and stop controls
@@ -34,7 +35,7 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - The practice multiplier is an in-app reference only; it does not change MLBB settings.
 - Hero drill repetitions are self-reported. The app does not yet detect whether a cable, dash, wall jump, shadow or combo was executed correctly in the game.
 - The 10-target challenge measures taps within SkillLab, not in-game aiming accuracy.
-- Latency Lab measures an app-level touch-down-to-next-frame estimate. It is not a direct reading of MLBB latency, the touch controller, network ping, or server response.
+- Latency Lab measures app-level touch-down-to-next-frame estimates for taps and joystick-like drags. It is not a direct reading of MLBB latency, the touch controller, network ping, or server response.
 - Screen capture creates a virtual display and consumes resources even though frames are immediately discarded. Stop capture when it is not needed, especially while diagnosing game performance.
 - Coach Insights are simple offline rules based on recorded practice totals, not a connected generative AI model.
 
@@ -46,8 +47,8 @@ Android practice companion for Mobile Legends mechanics, initially focused on Fa
 - Avoid capturing private messages, payment screens, or other sensitive content.
 
 ## Next development steps
-1. Compare Latency Lab results with screen capture off and on, under identical phone conditions.
-2. Test the v0.4 modules on the S23 Ultra and fix any build or runtime issues.
+1. Compare tap and joystick drag diagnostic results with screen capture off and on, under identical phone conditions.
+2. Test the v0.5 modules on the S23 Ultra and fix any build or runtime issues.
 3. Improve floating assistant interaction and lifecycle handling.
 4. Validate repeatable hero-specific drills with real gameplay samples.
 5. Add optional local screen-frame analysis only after explicit user consent and device performance testing.
