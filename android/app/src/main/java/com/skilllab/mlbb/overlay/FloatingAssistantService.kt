@@ -481,12 +481,12 @@ class FloatingAssistantService : Service() {
             10f, 0xFFB7C3DC.toInt()
         ))
         current.addView(makeText(
-            "GESTURE BRIDGE • \${if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"}",
+            "GESTURE BRIDGE • ${if (FannyGestureBridge.isConnected()) "READY" else "NEEDS ACCESSIBILITY"}",
             10f, if (FannyGestureBridge.isConnected()) 0xFF55E6A5.toInt() else 0xFFFFC266.toInt(), true
         ))
         current.addView(makeAction("OPEN ACCESSIBILITY SETTINGS", ::openAccessibilitySettings))
         current.addView(makeText(
-            "F2 • \${if (triggerVisible) "VISIBLE" else "HIDDEN"} • \${triggerSizeDp}dp • \${if (moveMode) "MOVE POSITION" else "SKILL 2 DRAG"}",
+            "F2 • ${if (triggerVisible) "VISIBLE" else "HIDDEN"} • ${triggerSizeDp}dp • ${if (moveMode) "MOVE POSITION" else "SKILL 2 DRAG"}",
             10f, 0xFF38BDF8.toInt(), true
         ))
         current.addView(makeAction(if (moveMode) "FINISH F2 POSITION" else "MOVE F2 POSITION", ::toggleTriggerMoveMode))
